@@ -10,70 +10,274 @@
     main { max-width: 440px; margin: 0 auto; padding: 16px; }
     h1 { margin: 8px 0 0; font-size: 1.6rem; }
     h2 { margin: 0; font-size: 1.05rem; }
-    .date { margin: 4px 0 16px; color: #5b6660; }
     section { background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+    button { border: 0; border-radius: 10px; padding: 10px 14px; font-size: 1rem; background: #e3efe8; color: #14492f; cursor: pointer; }
+    button:disabled { opacity: 0.35; cursor: default; }
+    .jours { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 14px; color: #5b6660; }
     .total { background: #1f6f4a; color: #fff; text-align: center; }
     .total strong { display: block; font-size: 2.4rem; }
+    .total button { margin-top: 8px; font-size: 0.9rem; padding: 6px 12px; }
     .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .vide { margin: 4px 0 0; color: #5b6660; font-size: 0.9rem; }
-    button { border: 0; border-radius: 10px; padding: 10px 14px; font-size: 1rem; background: #e3efe8; color: #14492f; cursor: pointer; }
-    #message { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 408px; margin: 0 auto; padding: 12px; border-radius: 10px; background: #1d2320; color: #fff; text-align: center; }
+    .vide { margin: 6px 0 0; color: #5b6660; font-size: 0.9rem; }
+    ul { list-style: none; margin: 8px 0 0; padding: 0; }
+    li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-top: 6px; background: #f2f4f3; color: #1d2320; text-align: left; }
+    li small { display: block; color: #5b6660; }
+    dialog { width: calc(100% - 32px); max-width: 408px; border: 0; border-radius: 14px; padding: 18px; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+    label { display: block; margin-top: 12px; font-size: 0.95rem; }
+    input { width: 100%; margin-top: 4px; padding: 12px; font-size: 1.05rem; border: 1px solid #c5cdc8; border-radius: 10px; }
+    .erreur { color: #a3261b; min-height: 1.2em; margin: 8px 0; }
+    .actions { display: flex; gap: 8px; }
+    .actions button { flex: 1; }
+    .principal { background: #1f6f4a; color: #fff; }
+    .supprimer { background: #fbe9e7; color: #a3261b; }
+    [hidden] { display: none !important; }
+    #alerte { background: #fbe9e7; color: #a3261b; }
   </style>
 </head>
 <body>
   <main>
     <h1>Mon suivi</h1>
-    <p class="date" id="date"></p>
+    <div class="jours">
+      <button type="button" id="veille" aria-label="Jour précédent">◀</button>
+      <span id="date"></span>
+      <button type="button" id="lendemain" aria-label="Jour suivant">▶</button>
+    </div>
+
+    <section id="alerte" hidden></section>
 
     <section class="total">
       Total du jour
-      <strong>0 kcal</strong>
-      Objectif : à définir
+      <strong id="total"></strong>
+      <span id="objectif"></span><br>
+      <button type="button" id="regler">Régler l'objectif</button>
     </section>
 
-    <section class="ligne">
-      <div><h2>Petit-déjeuner</h2><p class="vide">Rien pour l'instant</p></div>
-      <button type="button">Ajouter</button>
-    </section>
-    <section class="ligne">
-      <div><h2>Déjeuner</h2><p class="vide">Rien pour l'instant</p></div>
-      <button type="button">Ajouter</button>
-    </section>
-    <section class="ligne">
-      <div><h2>Dîner</h2><p class="vide">Rien pour l'instant</p></div>
-      <button type="button">Ajouter</button>
-    </section>
-    <section class="ligne">
-      <div><h2>Collation</h2><p class="vide">Rien pour l'instant</p></div>
-      <button type="button">Ajouter</button>
-    </section>
+    <div id="repas"></div>
 
     <section class="ligne">
-      <div><h2>Poids</h2><p class="vide">Pas encore noté</p></div>
-      <button type="button">Noter</button>
+      <div><h2>Poids</h2><p class="vide" id="poids"></p></div>
+      <button type="button" id="noter"></button>
     </section>
 
     <p><a href="camera.html">Tester la caméra</a></p>
   </main>
 
-  <p id="message" role="status" hidden></p>
+  <!-- Une seule fenêtre de saisie, pour les aliments, le poids et l'objectif -->
+  <dialog id="fenetre">
+    <form id="formulaire" novalidate>
+      <h2 id="titre"></h2>
+      <div id="champs"></div>
+      <p class="erreur" id="erreur" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="supprimer" id="supprimer">Supprimer</button>
+        <button type="button" id="annuler">Annuler</button>
+        <button type="submit" class="principal">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
-    // Affiche la date du jour en français
-    document.getElementById('date').textContent =
-      new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const CLE = 'suivi-v1';
+    const REPAS = [['petitDejeuner', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner'], ['diner', 'Dîner'], ['collation', 'Collation']];
+    const $ = function (id) { return document.getElementById(id); };
 
-    // Pour l'instant, les boutons affichent juste un message
-    const message = document.getElementById('message');
-    let minuteur;
-    document.querySelectorAll('button').forEach(function (bouton) {
-      bouton.addEventListener('click', function () {
-        message.textContent = 'Bientôt disponible (étape 3)';
-        message.hidden = false;
-        clearTimeout(minuteur);
-        minuteur = setTimeout(function () { message.hidden = true; }, 2000);
+    // Les données restent dans la mémoire du téléphone
+    let donnees = { aliments: [], poids: {}, objectif: null };
+    let lectureImpossible = false;
+    try {
+      const texte = localStorage.getItem(CLE);
+      if (texte) donnees = JSON.parse(texte);
+    } catch (e) {
+      lectureImpossible = true; // on n'écrase surtout pas les anciennes données
+      alerter('Impossible de lire les données enregistrées. Rien ne sera modifié.');
+    }
+
+    function alerter(message) {
+      $('alerte').textContent = message;
+      $('alerte').hidden = false;
+    }
+
+    function enregistrer() {
+      if (lectureImpossible) return false;
+      try {
+        localStorage.setItem(CLE, JSON.stringify(donnees));
+        return true;
+      } catch (e) {
+        alerter("La saisie n'a pas pu être enregistrée sur le téléphone.");
+        return false;
+      }
+    }
+
+    // Un jour s'écrit "2026-12-27" (heure du téléphone)
+    function cleJour(d) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    let jour = cleJour(new Date());
+    let dernierAujourdhui = jour;
+
+    function changerJour(ecart) {
+      const d = new Date(jour + 'T12:00:00');
+      d.setDate(d.getDate() + ecart);
+      jour = cleJour(d);
+      afficher();
+    }
+
+    function calories(a) { return Math.round(a.grammes * a.kcal100 / 100); }
+    function nombreFr(n) { return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }); }
+
+    function element(balise, texte, classe) {
+      const e = document.createElement(balise);
+      if (texte) e.textContent = texte;
+      if (classe) e.className = classe;
+      return e;
+    }
+
+    function afficher() {
+      const aujourdhui = cleJour(new Date());
+      const libelle = new Date(jour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      $('date').textContent = (jour === aujourdhui ? "Aujourd'hui, " : '') + libelle;
+      $('lendemain').disabled = jour >= aujourdhui;
+
+      const duJour = donnees.aliments.filter(function (a) { return a.jour === jour; });
+      const total = duJour.reduce(function (s, a) { return s + calories(a); }, 0);
+      $('total').textContent = total + ' kcal';
+      $('objectif').textContent = 'Objectif : ' + (donnees.objectif ? donnees.objectif + ' kcal' : 'à définir');
+
+      $('repas').replaceChildren.apply($('repas'), REPAS.map(function (r) {
+        const liste = duJour.filter(function (a) { return a.repas === r[0]; });
+        const bloc = element('section');
+        const tete = element('div', '', 'ligne');
+        const somme = liste.reduce(function (s, a) { return s + calories(a); }, 0);
+        tete.append(element('h2', r[1] + (liste.length ? ' · ' + somme + ' kcal' : '')));
+        const ajouter = element('button', 'Ajouter');
+        ajouter.type = 'button';
+        ajouter.onclick = function () { saisirAliment(r[0], r[1]); };
+        tete.append(ajouter);
+        bloc.append(tete);
+
+        if (!liste.length) bloc.append(element('p', "Rien pour l'instant", 'vide'));
+        const ul = element('ul');
+        liste.forEach(function (a) {
+          const li = element('li');
+          const bouton = element('button');
+          bouton.type = 'button';
+          const gauche = element('span', a.nom);
+          gauche.append(element('small', nombreFr(a.grammes) + ' g · toucher pour corriger'));
+          bouton.append(gauche, element('span', calories(a) + ' kcal'));
+          bouton.onclick = function () { saisirAliment(r[0], r[1], a); };
+          li.append(bouton);
+          ul.append(li);
+        });
+        bloc.append(ul);
+        return bloc;
+      }));
+
+      const kg = donnees.poids[jour];
+      $('poids').textContent = kg ? nombreFr(kg) + ' kg' : 'Pas encore noté';
+      $('noter').textContent = kg ? 'Corriger' : 'Noter';
+    }
+
+    // --- La fenêtre de saisie ---
+    let auMomentDeValider, auMomentDeSupprimer;
+
+    function ouvrir(titre, champs, valider, supprimer) {
+      $('titre').textContent = titre;
+      $('erreur').textContent = '';
+      $('champs').replaceChildren.apply($('champs'), champs.map(function (c) {
+        const label = element('label', c.texte);
+        const input = element('input');
+        input.name = c.nom;
+        input.autocomplete = 'off';
+        if (c.chiffre) input.inputMode = 'decimal';
+        input.value = c.valeur === undefined || c.valeur === null ? '' : String(c.valeur).replace('.', c.chiffre ? ',' : '.');
+        label.append(input);
+        return label;
+      }));
+      auMomentDeValider = valider;
+      auMomentDeSupprimer = supprimer;
+      $('supprimer').hidden = !supprimer;
+      $('fenetre').showModal();
+    }
+
+    // Accepte "72,5" comme "72.5". Renvoie null si ce n'est pas un nombre dans les limites.
+    function lireNombre(texte, min, max) {
+      const propre = texte.trim().replace(',', '.');
+      const n = Number(propre);
+      return propre !== '' && n >= min && n <= max ? n : null;
+    }
+
+    function saisirAliment(repas, nomRepas, ancien) {
+      const jourChoisi = jour;
+      ouvrir((ancien ? 'Corriger · ' : 'Ajouter · ') + nomRepas, [
+        { nom: 'nom', texte: "Nom de l'aliment", valeur: ancien && ancien.nom },
+        { nom: 'grammes', texte: 'Quantité mangée (en grammes)', chiffre: true, valeur: ancien && ancien.grammes },
+        { nom: 'kcal100', texte: "Calories pour 100 g (écrit sur l'emballage)", chiffre: true, valeur: ancien && ancien.kcal100 }
+      ], function (v) {
+        const nom = v.nom.trim();
+        const grammes = lireNombre(v.grammes, 1, 5000);
+        const kcal100 = lireNombre(v.kcal100, 0, 900);
+        if (!nom) return "Écris le nom de l'aliment.";
+        if (grammes === null) return 'Quantité : un nombre entre 1 et 5000 grammes.';
+        if (kcal100 === null) return 'Calories pour 100 g : un nombre entre 0 et 900.';
+        const saisie = { nom: nom, grammes: grammes, kcal100: kcal100 };
+        if (ancien) Object.assign(ancien, saisie);
+        else donnees.aliments.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jour: jourChoisi, repas: repas }, saisie));
+      }, ancien && function () {
+        donnees.aliments = donnees.aliments.filter(function (a) { return a.id !== ancien.id; });
       });
+    }
+
+    $('noter').onclick = function () {
+      const jourChoisi = jour;
+      const ancien = donnees.poids[jourChoisi];
+      ouvrir('Poids', [{ nom: 'kg', texte: 'Poids en kilos', chiffre: true, valeur: ancien }], function (v) {
+        const kg = lireNombre(v.kg, 30, 300);
+        if (kg === null) return 'Un nombre entre 30 et 300 kg.';
+        donnees.poids[jourChoisi] = kg;
+      }, ancien && function () { delete donnees.poids[jourChoisi]; });
+    };
+
+    $('regler').onclick = function () {
+      ouvrir('Objectif par jour', [{ nom: 'kcal', texte: 'Calories (à fixer avec un médecin ou un diététicien). Laisse vide pour aucun objectif.', chiffre: true, valeur: donnees.objectif }], function (v) {
+        if (v.kcal.trim() === '') { donnees.objectif = null; return; }
+        const kcal = lireNombre(v.kcal, 1200, 5000);
+        if (kcal === null) return 'Un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.';
+        donnees.objectif = Math.round(kcal);
+      });
+    };
+
+    function terminer() {
+      enregistrer();
+      $('fenetre').close();
+      afficher();
+    }
+
+    $('formulaire').onsubmit = function (evenement) {
+      evenement.preventDefault();
+      const erreur = auMomentDeValider(Object.fromEntries(new FormData($('formulaire'))));
+      if (erreur) { $('erreur').textContent = erreur; return; }
+      terminer();
+    };
+    $('supprimer').onclick = function () {
+      if (!confirm('Supprimer cette saisie ?')) return;
+      auMomentDeSupprimer();
+      terminer();
+    };
+    $('annuler').onclick = function () { $('fenetre').close(); };
+    $('veille').onclick = function () { changerJour(-1); };
+    $('lendemain').onclick = function () { changerJour(1); };
+
+    // Si l'appli reste ouverte après minuit, on passe au nouveau jour
+    document.addEventListener('visibilitychange', function () {
+      const maintenant = cleJour(new Date());
+      if (document.hidden || maintenant === dernierAujourdhui) return;
+      if (jour === dernierAujourdhui) jour = maintenant;
+      dernierAujourdhui = maintenant;
+      afficher();
     });
+
+    afficher();
   </script>
 </body>
 </html>
