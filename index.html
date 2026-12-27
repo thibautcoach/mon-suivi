@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mon suivi</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone-192.png">
+  <meta name="theme-color" content="#1f6f4a">
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, sans-serif; background: #f2f4f3; color: #1d2320; }
@@ -38,7 +41,11 @@
     #recherche { border-bottom: 1px solid #c5cdc8; }
     #chercher, #scanner, #arreterScan, #chercherCode { width: 100%; margin-top: 8px; }
     #video { width: 100%; max-height: 40vh; margin-top: 8px; border-radius: 10px; background: #000; object-fit: cover; }
-    #resultats { max-height: 40vh; overflow-y: auto; }
+    #resultats, #favoris { max-height: 40vh; overflow-y: auto; }
+    #favoris { max-height: 25vh; }
+    #favoris li { display: flex; gap: 6px; }
+    #favoris li button:last-child { width: auto; justify-content: center; color: #a3261b; }
+    input[type="checkbox"] { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: middle; }
   </style>
 </head>
 <body>
@@ -61,9 +68,12 @@
 
     <div id="repas"></div>
 
-    <section class="ligne">
-      <div><h2>Poids</h2><p class="vide" id="poids"></p></div>
-      <button type="button" id="noter"></button>
+    <section>
+      <div class="ligne">
+        <div><h2>Poids</h2><p class="vide" id="poids"></p></div>
+        <button type="button" id="noter"></button>
+      </div>
+      <div id="courbe"></div>
     </section>
 
     <section>
@@ -88,6 +98,10 @@
     <form id="formulaire" novalidate>
       <h2 id="titre"></h2>
       <div id="recherche" hidden>
+        <div id="blocFavoris" hidden>
+          <label>Mes favoris</label>
+          <ul id="favoris"></ul>
+        </div>
         <button type="button" id="scanner">📷 Scanner un code-barres</button>
         <video id="video" autoplay muted playsinline hidden></video>
         <button type="button" id="arreterScan" hidden>Arrêter la caméra</button>
@@ -133,6 +147,7 @@
     // Ce qui a été supprimé doit aussi l'être dans la feuille
     donnees.supprimes = donnees.supprimes || [];
     donnees.poidsSupprimes = donnees.poidsSupprimes || [];
+    donnees.favoris = donnees.favoris || []; // restent sur le téléphone
 
     // --- L'envoi vers le Google Sheet ---
     // L'adresse et le code sont tapés sur le téléphone, jamais écrits dans ce fichier (il est public)
@@ -265,7 +280,45 @@
       const kg = donnees.poids[jour];
       $('poids').textContent = kg ? nombreFr(kg) + ' kg' : 'Pas encore noté';
       $('noter').textContent = kg ? 'Corriger' : 'Noter';
+      afficherCourbe();
       afficherBesoins();
+    }
+
+    // --- La courbe de poids : tous les poids notés, placés selon leur date ---
+    function afficherCourbe() {
+      const jours = Object.keys(donnees.poids).sort();
+      if (jours.length < 2) {
+        $('courbe').replaceChildren(element('p', 'La courbe apparaît après deux jours notés.', 'vide'));
+        return;
+      }
+      const temps = jours.map(function (j) { return new Date(j + 'T12:00:00').getTime(); });
+      const kilos = jours.map(function (j) { return donnees.poids[j]; });
+      // Au moins 2 kg de haut, pour qu'un petit écart ne ressemble pas à une chute
+      const milieu = (Math.min.apply(null, kilos) + Math.max.apply(null, kilos)) / 2;
+      const demi = Math.max(1, (Math.max.apply(null, kilos) - Math.min.apply(null, kilos)) / 2);
+      const bas = milieu - demi, haut = milieu + demi;
+      const x = function (t) { return 46 + (t - temps[0]) / (temps[temps.length - 1] - temps[0]) * 264; };
+      const y = function (k) { return 12 + (haut - k) / (haut - bas) * 100; };
+
+      function dessin(balise, attributs, texte) {
+        const e = document.createElementNS('http://www.w3.org/2000/svg', balise);
+        Object.keys(attributs).forEach(function (a) { e.setAttribute(a, attributs[a]); });
+        if (texte) e.textContent = texte;
+        return e;
+      }
+      const dateCourte = function (t) { return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+      const svg = dessin('svg', { viewBox: '0 0 320 138', width: '100%', role: 'img', 'aria-label': 'Courbe de poids' });
+      [haut, bas].forEach(function (k) {
+        svg.append(dessin('line', { x1: 46, x2: 310, y1: y(k), y2: y(k), stroke: '#dde3df' }));
+        svg.append(dessin('text', { x: 0, y: y(k) + 4, 'font-size': 11, fill: '#5b6660' }, nombreFr(k)));
+      });
+      svg.append(dessin('polyline', { fill: 'none', stroke: '#1f6f4a', 'stroke-width': 2.5, 'stroke-linejoin': 'round', points: temps.map(function (t, i) { return x(t) + ',' + y(kilos[i]); }).join(' ') }));
+      temps.forEach(function (t, i) { svg.append(dessin('circle', { cx: x(t), cy: y(kilos[i]), r: 3.5, fill: '#1f6f4a' })); });
+      svg.append(dessin('text', { x: 46, y: 134, 'font-size': 11, fill: '#5b6660' }, dateCourte(temps[0])));
+      svg.append(dessin('text', { x: 310, y: 134, 'font-size': 11, fill: '#5b6660', 'text-anchor': 'end' }, dateCourte(temps[temps.length - 1])));
+
+      const ecart = Math.round((kilos[kilos.length - 1] - kilos[0]) * 10) / 10;
+      $('courbe').replaceChildren(svg, element('p', 'Depuis le ' + dateCourte(temps[0]) + ' : ' + (ecart > 0 ? '+' : '') + nombreFr(ecart) + ' kg', 'vide'));
     }
 
     // --- Les besoins en calories (formules pour adultes) ---
@@ -351,6 +404,11 @@
           input.append(option);
         });
         if (c.chiffre) input.inputMode = 'decimal';
+        if (c.cocher) {
+          input.type = 'checkbox';
+          label.prepend(input); // la case avant son texte
+          return label;
+        }
         input.value = c.valeur === undefined || c.valeur === null ? '' : String(c.valeur).replace('.', c.chiffre ? ',' : '.');
         label.append(input);
         return label;
@@ -375,7 +433,8 @@
       ouvrir((ancien ? 'Corriger · ' : 'Ajouter · ') + nomRepas, [
         { nom: 'nom', texte: "Nom de l'aliment", valeur: ancien && ancien.nom },
         { nom: 'grammes', texte: 'Quantité mangée (en grammes)', chiffre: true, valeur: ancien && ancien.grammes },
-        { nom: 'kcal100', texte: "Calories pour 100 g (écrit sur l'emballage)", chiffre: true, valeur: ancien && ancien.kcal100 }
+        { nom: 'kcal100', texte: "Calories pour 100 g (écrit sur l'emballage)", chiffre: true, valeur: ancien && ancien.kcal100 },
+        { nom: 'favori', texte: 'Garder dans mes favoris', cocher: true }
       ], function (v) {
         const nom = v.nom.trim();
         const grammes = lireNombre(v.grammes, 1, 5000);
@@ -384,6 +443,10 @@
         if (grammes === null) return 'Quantité : un nombre entre 1 et 5000 grammes.';
         if (kcal100 === null) return 'Calories pour 100 g : un nombre entre 0 et 900.';
         const saisie = { nom: nom, grammes: grammes, kcal100: kcal100 };
+        if (v.favori) { // un seul favori par nom : le dernier remplace le précédent
+          retirerFavori(nom);
+          donnees.favoris.push(Object.assign({}, saisie));
+        }
         if (ancien) Object.assign(ancien, saisie);
         else donnees.aliments.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jour: jourChoisi, repas: repas }, saisie));
       }, ancien && function () {
@@ -391,6 +454,42 @@
         donnees.supprimes.push(ancien.id);
       });
       $('recherche').hidden = !!ancien; // la recherche sert seulement à ajouter
+      afficherFavoris();
+    }
+
+    // --- Les aliments favoris ---
+    function retirerFavori(nom) {
+      donnees.favoris = donnees.favoris.filter(function (f) { return f.nom.toLowerCase() !== nom.toLowerCase(); });
+    }
+
+    function afficherFavoris() {
+      $('blocFavoris').hidden = !donnees.favoris.length;
+      const tries = donnees.favoris.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom); });
+      $('favoris').replaceChildren.apply($('favoris'), tries.map(function (f) {
+        const choisir = element('button');
+        choisir.type = 'button';
+        const gauche = element('span', f.nom);
+        gauche.append(element('small', nombreFr(f.grammes) + ' g'));
+        choisir.append(gauche, element('span', calories(f) + ' kcal'));
+        choisir.onclick = function () { // tout est rempli : il reste à vérifier la quantité
+          remplir('nom', f.nom);
+          remplir('grammes', String(f.grammes).replace('.', ','));
+          remplir('kcal100', String(f.kcal100).replace('.', ','));
+          $('champs').querySelector('[name=grammes]').focus();
+        };
+        const retirer = element('button', '✕');
+        retirer.type = 'button';
+        retirer.setAttribute('aria-label', 'Retirer ' + f.nom + ' des favoris');
+        retirer.onclick = function () {
+          if (!confirm('Retirer « ' + f.nom + ' » des favoris ?')) return;
+          retirerFavori(f.nom);
+          enregistrer();
+          afficherFavoris();
+        };
+        const li = element('li');
+        li.append(choisir, retirer);
+        return li;
+      }));
     }
 
     // --- La recherche dans Open Food Facts ---
@@ -647,6 +746,9 @@
 
     // Dès que la connexion revient, on rattrape les envois
     window.addEventListener('online', envoyer);
+
+    // Pour l'ouvrir depuis l'écran d'accueil, même sans internet
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
 
     afficher();
     envoyer();
