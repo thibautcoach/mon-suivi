@@ -90,6 +90,34 @@
       #courbe polyline { stroke: #5cc492; }
       #courbe circle { fill: #5cc492; }
     }
+
+    /* Habillage « Lame de nuit » : noir, rouge et blanc, toujours sombre */
+    :root { color-scheme: dark; }
+    body { background: #0b0a0d; color: #f1ecec; }
+    main > h1 {
+      display: flex; align-items: flex-end; height: 370px; box-sizing: border-box;
+      margin: -16px -16px 8px; padding: 16px 20px 12px;
+      background: linear-gradient(to bottom, rgba(11, 10, 13, 0) 62%, #0b0a0d), url(heros.jpg) center 16% / cover, #1a0a0d;
+      font-size: 2.1rem; font-style: italic; font-weight: 900; letter-spacing: 3px; text-transform: uppercase;
+      color: #fff; text-shadow: 0 0 14px #c3121f, 0 2px 3px #000;
+    }
+    section, dialog { background: #16131a; color: #f1ecec; border: 1px solid #33232b; }
+    h2 { text-transform: uppercase; font-size: 0.9rem; }
+    .total { background: radial-gradient(circle at 50% 35%, #3b0c14, #16131a 72%); color: #fff; border-color: #6d1a24; }
+    button, #copie { background: #2a1e25; color: #f6dede; }
+    .principal, .outils .principal, li button.principal { background: #c3121f; color: #fff; }
+    .supprimer { background: #3d1a1d; color: #ffb4ab; }
+    .jours, .vide, li small { color: #b0a6ab; }
+    li button { background: #201b24; color: #f1ecec; }
+    input, select { background: #0b0a0d; color: #f1ecec; border-color: #57424c; }
+    .erreur, #favoris li button:last-child, .total100.faux { color: #ff9a9f; }
+    #alerte { background: #3d1a1d; color: #ffb4ab; }
+    #recherche { border-color: #57424c; }
+    a, summary { color: #ff8a90; }
+    #courbe line { stroke: #33292f; }
+    #courbe text { fill: #b0a6ab; }
+    #courbe polyline { stroke: #ff4350; }
+    #courbe circle { fill: #ff4350; }
   </style>
 </head>
 <body>
@@ -372,7 +400,7 @@
       const part = but ? Math.min(1, total / but) : 0;
       $('arc').style.strokeDasharray = (part * tour) + ' ' + tour;
       $('arc').style.visibility = part ? 'visible' : 'hidden';
-      $('arc').style.stroke = reste < 0 ? '#ffc457' : '#fff';
+      $('arc').style.stroke = reste < 0 ? '#ffc457' : '#ff2f3f';
       afficherMacros(duJour);
 
       $('repas').replaceChildren.apply($('repas'), REPAS.map(function (r) {
