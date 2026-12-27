@@ -46,6 +46,50 @@
     #favoris li { display: flex; gap: 6px; }
     #favoris li button:last-child { width: auto; justify-content: center; color: #a3261b; }
     input[type="checkbox"] { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: middle; }
+    .jours #date { flex: 1; margin: 0 8px; background: transparent; color: inherit; }
+    #calendrier { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+    .outils { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+    .outils button { font-size: 0.9rem; padding: 6px 12px; }
+    .outils .principal, li button.principal { background: #1f6f4a; color: #fff; }
+    #copie { background: #e3efe8; color: #14492f; }
+    #copierAliment { width: 100%; margin-bottom: 8px; }
+
+    .anneau { position: relative; width: 180px; margin: 8px auto; }
+    .anneau svg { display: block; width: 100%; transform: rotate(-90deg); }
+    .anneau circle { fill: none; stroke-width: 10; stroke-linecap: round; }
+    .anneau .piste { stroke: rgba(255, 255, 255, 0.2); }
+    .total .anneau strong { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; }
+    .macro { margin-top: 10px; }
+    .barre { height: 10px; margin-top: 4px; border-radius: 5px; background: rgba(128, 128, 128, 0.2); overflow: hidden; }
+    .barre div { height: 100%; border-radius: 5px; }
+    summary { margin-top: 12px; cursor: pointer; color: #14492f; }
+    #titre:focus { outline: none; }
+    .total100 { font-weight: bold; text-align: center; margin: 12px 0 4px; }
+    .total100.faux { color: #b3261e; }
+    button:disabled { opacity: 0.4; }
+    @media (prefers-color-scheme: dark) { .total100.faux { color: #ffb4ab; } }
+
+    /* Mode sombre : suit le réglage du téléphone */
+    :root { color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #121614; color: #e8eeea; }
+      section, dialog { background: #1d2320; color: #e8eeea; }
+      .total { background: #1f6f4a; color: #fff; }
+      button, #copie { background: #2b3a32; color: #cfe8da; }
+      .principal, .outils .principal { background: #2e8a5f; color: #fff; }
+      .supprimer { background: #4a2523; color: #ffb4ab; }
+      .jours, .vide, li small { color: #a7b3ac; }
+      li button { background: #262e2a; color: #e8eeea; }
+      input, select { background: #121614; color: #e8eeea; border-color: #48534d; }
+      .erreur, #favoris li button:last-child { color: #ffb4ab; }
+      #alerte { background: #4a2523; color: #ffb4ab; }
+      #recherche { border-color: #48534d; }
+      a, summary { color: #8fd4b0; }
+      #courbe line { stroke: #38423d; }
+      #courbe text { fill: #a7b3ac; }
+      #courbe polyline { stroke: #5cc492; }
+      #courbe circle { fill: #5cc492; }
+    }
   </style>
 </head>
 <body>
@@ -53,17 +97,33 @@
     <h1>Mon suivi</h1>
     <div class="jours">
       <button type="button" id="veille" aria-label="Jour précédent">◀</button>
-      <span id="date"></span>
+      <button type="button" id="date" aria-label="Choisir un jour dans le calendrier"></button>
+      <input type="date" id="calendrier" tabindex="-1" aria-hidden="true">
       <button type="button" id="lendemain" aria-label="Jour suivant">▶</button>
     </div>
+    <section id="copie" class="ligne" hidden>
+      <span id="copieTexte" role="status"></span>
+      <button type="button" id="viderCopie" aria-label="Oublier la copie">✕</button>
+    </section>
 
     <section id="alerte" hidden></section>
 
     <section class="total">
-      Total du jour
-      <strong id="total"></strong>
+      <span id="titreTotal">Total du jour</span>
+      <div class="anneau">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" class="piste"></circle>
+          <circle cx="60" cy="60" r="52" id="arc"></circle>
+        </svg>
+        <strong id="total"></strong>
+      </div>
       <span id="objectif"></span><br>
-      <button type="button" id="regler">Régler l'objectif</button>
+      <button type="button" id="regler">Régler les objectifs</button>
+    </section>
+
+    <section>
+      <h2>Protéines, glucides, lipides</h2>
+      <div id="macros"></div>
     </section>
 
     <div id="repas"></div>
@@ -96,7 +156,7 @@
   <!-- Une seule fenêtre de saisie, pour les aliments, le poids et l'objectif -->
   <dialog id="fenetre">
     <form id="formulaire" novalidate>
-      <h2 id="titre"></h2>
+      <h2 id="titre" tabindex="-1"></h2>
       <div id="recherche" hidden>
         <div id="blocFavoris" hidden>
           <label>Mes favoris</label>
@@ -120,10 +180,11 @@
       </div>
       <div id="champs"></div>
       <p class="erreur" id="erreur" role="alert"></p>
+      <button type="button" id="copierAliment" hidden>Copier cet aliment</button>
       <div class="actions">
         <button type="button" class="supprimer" id="supprimer">Supprimer</button>
         <button type="button" id="annuler">Annuler</button>
-        <button type="submit" class="principal">Enregistrer</button>
+        <button type="submit" class="principal" id="valider">Enregistrer</button>
       </div>
     </form>
   </dialog>
@@ -169,13 +230,14 @@
       const arret = new AbortController();
       const minuteur = setTimeout(function () { arret.abort(); }, 30000);
       try {
+        const aujourdhui = cleJour(new Date()); // les repas préparés à l'avance partent le jour venu
         // On envoie tout à chaque fois : un envoi raté est ainsi rattrapé par le suivant
         const reponse = await fetch(envoi.adresse, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             code: envoi.code,
-            aliments: donnees.aliments,
+            aliments: donnees.aliments.filter(function (a) { return a.jour <= aujourdhui; }),
             supprimes: donnees.supprimes,
             poids: donnees.poids,
             poidsSupprimes: donnees.poidsSupprimes
@@ -220,11 +282,58 @@
     let jour = cleJour(new Date());
     let dernierAujourdhui = jour;
 
-    function changerJour(ecart) {
-      const d = new Date(jour + 'T12:00:00');
+    function decaler(cle, ecart) {
+      const d = new Date(cle + 'T12:00:00');
       d.setDate(d.getDate() + ecart);
-      jour = cleJour(d);
+      return cleJour(d);
+    }
+    // On peut préparer ses repas jusqu'à 30 jours à l'avance
+    function dernierJourPossible() { return decaler(cleJour(new Date()), 30); }
+
+    function changerJour(ecart) {
+      jour = decaler(jour, ecart);
       afficher();
+    }
+
+    // Les trois macronutriments : [nom de la case pour 100 g, nom affiché, nom dans Open Food Facts,
+    // part des calories utilisée comme repère, calories par gramme, couleur]
+    const MACROS = [
+      ['p100', 'Protéines', 'proteins_100g', 0.20, 4, '#3b82c4'],
+      ['g100', 'Glucides', 'carbohydrates_100g', 0.45, 4, '#e0992b'],
+      ['l100', 'Lipides', 'fat_100g', 0.35, 9, '#a564c8']
+    ];
+
+    // Ce qu'on garde d'un aliment (pour le copier)
+    function fiche(a) {
+      const f = { nom: a.nom, grammes: a.grammes, kcal100: a.kcal100 };
+      MACROS.forEach(function (m) { if (typeof a[m[0]] === 'number') f[m[0]] = a[m[0]]; });
+      return f;
+    }
+
+    // Remplit les cases avec la fiche trouvée (vides si la base ne sait pas)
+    function remplirMacros(nutriments) {
+      MACROS.forEach(function (m) {
+        const n = nutriments ? Number(nutriments[m[2]] === undefined ? NaN : nutriments[m[2]]) : NaN;
+        remplir(m[0], n >= 0 && n <= 100 ? String(Math.round(n * 10) / 10).replace('.', ',') : '');
+      });
+    }
+
+    function nouvelId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+    // --- Copier et coller des aliments ---
+    function copier(titre, aliments) {
+      donnees.copie = { titre: titre, aliments: aliments.map(fiche) };
+      enregistrer();
+      afficher();
+    }
+
+    function coller(repas) {
+      donnees.copie.aliments.forEach(function (a) {
+        donnees.aliments.push(Object.assign({ id: nouvelId(), jour: jour, repas: repas }, a));
+      });
+      enregistrer();
+      afficher();
+      envoyer();
     }
 
     function calories(a) { return Math.round(a.grammes * a.kcal100 / 100); }
@@ -240,13 +349,31 @@
     function afficher() {
       const aujourdhui = cleJour(new Date());
       const libelle = new Date(jour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-      $('date').textContent = (jour === aujourdhui ? "Aujourd'hui, " : '') + libelle;
-      $('lendemain').disabled = jour >= aujourdhui;
+      const proches = {};
+      proches[decaler(aujourdhui, -1)] = 'Hier, ';
+      proches[aujourdhui] = "Aujourd'hui, ";
+      proches[decaler(aujourdhui, 1)] = 'Demain, ';
+      $('date').textContent = (proches[jour] || '') + libelle;
+      $('lendemain').disabled = jour >= dernierJourPossible();
+      $('calendrier').value = jour;
+      $('calendrier').max = dernierJourPossible();
+      $('titreTotal').textContent = jour > aujourdhui ? 'Total prévu' : 'Total du jour';
+      $('copie').hidden = !donnees.copie;
+      if (donnees.copie) $('copieTexte').textContent = 'Copié : ' + donnees.copie.titre + '. Touche « Coller » sur un repas.';
 
       const duJour = donnees.aliments.filter(function (a) { return a.jour === jour; });
       const total = duJour.reduce(function (s, a) { return s + calories(a); }, 0);
       $('total').textContent = total + ' kcal';
-      $('objectif').textContent = 'Objectif : ' + (donnees.objectif ? donnees.objectif + ' kcal' : 'à définir');
+      const but = donnees.objectif;
+      const reste = but ? but - total : 0;
+      $('objectif').textContent = !but ? 'Objectif : à définir'
+        : (reste >= 0 ? 'Il reste ' + reste + ' kcal' : -reste + ' kcal au-dessus') + ' · objectif ' + but;
+      const tour = 2 * Math.PI * 52;
+      const part = but ? Math.min(1, total / but) : 0;
+      $('arc').style.strokeDasharray = (part * tour) + ' ' + tour;
+      $('arc').style.visibility = part ? 'visible' : 'hidden';
+      $('arc').style.stroke = reste < 0 ? '#ffc457' : '#fff';
+      afficherMacros(duJour);
 
       $('repas').replaceChildren.apply($('repas'), REPAS.map(function (r) {
         const liste = duJour.filter(function (a) { return a.repas === r[0]; });
@@ -274,14 +401,93 @@
           ul.append(li);
         });
         bloc.append(ul);
+
+        const outils = element('div', '', 'outils');
+        if (liste.length) {
+          const copie = element('button', 'Copier le repas');
+          copie.type = 'button';
+          copie.onclick = function () { copier(r[1] + ' (' + liste.length + (liste.length > 1 ? ' aliments)' : ' aliment)'), liste); };
+          outils.append(copie);
+        }
+        if (donnees.copie) {
+          const colle = element('button', 'Coller', 'principal');
+          colle.type = 'button';
+          colle.onclick = function () { coller(r[0]); };
+          outils.append(colle);
+        }
+        bloc.append(outils);
         return bloc;
       }));
 
       const kg = donnees.poids[jour];
-      $('poids').textContent = kg ? nombreFr(kg) + ' kg' : 'Pas encore noté';
+      const aVenir = jour > aujourdhui; // on ne se pèse pas à l'avance
+      $('poids').textContent = kg ? nombreFr(kg) + ' kg' : (aVenir ? 'À noter le jour même' : 'Pas encore noté');
       $('noter').textContent = kg ? 'Corriger' : 'Noter';
+      $('noter').hidden = aVenir;
       afficherCourbe();
       afficherBesoins();
+    }
+
+    // --- Le graphique des macronutriments ---
+    // Le partage des calories : en pourcentages, réglables (total 100 %)
+    function pourcent(m) {
+      return donnees.parts ? donnees.parts[m[0]] : Math.round(m[3] * 100);
+    }
+    function grammesPour(kcal, part, m) { return Math.round(kcal * part / 100 / m[4]); }
+    function butMacro(m) {
+      return donnees.objectif ? grammesPour(donnees.objectif, pourcent(m), m) : null;
+    }
+
+    // Dans la fenêtre des objectifs : grammes et total en direct, on valide seulement à 100 %
+    function apercuObjectifs() {
+      const apercu = element('p', '', 'total100');
+      apercu.setAttribute('role', 'status');
+      const caseDe = function (nom) { return $('champs').querySelector('[name=' + nom + ']'); };
+      const lignes = MACROS.map(function (m) {
+        const info = element('small', '', 'vide');
+        caseDe(m[0]).parentNode.append(info);
+        return info;
+      });
+      function maj() {
+        const kcal = lireNombre(caseDe('kcal').value, 1200, 5000);
+        let total = 0;
+        MACROS.forEach(function (m, i) {
+          const part = Number(caseDe(m[0]).value);
+          total += part;
+          lignes[i].textContent = kcal === null ? '' : grammesPour(kcal, part, m) + ' g · ' + Math.round(kcal * part / 100) + ' kcal';
+        });
+        apercu.textContent = 'Total : ' + total + ' %' + (total === 100 ? ' ✓' : total < 100 ? ' · il manque ' + (100 - total) + ' %' : ' · ' + (total - 100) + ' % en trop');
+        apercu.classList.toggle('faux', total !== 100);
+        $('valider').disabled = total !== 100;
+      }
+      $('champs').querySelectorAll('input, select').forEach(function (i) { i.oninput = maj; });
+      $('champs').append(apercu);
+      maj();
+    }
+
+    function afficherMacros(duJour) {
+      const lignes = MACROS.map(function (m) {
+        const mange = Math.round(duJour.reduce(function (s, a) { return s + a.grammes * (a[m[0]] || 0) / 100; }, 0));
+        const but = butMacro(m);
+        const ligne = element('div', '', 'macro');
+        const texte = element('div', '', 'ligne');
+        texte.append(element('span', m[1]), element('span', mange + (but ? ' / ' + but : '') + ' g' + (but && mange >= but ? ' ✓' : '')));
+        const barre = element('div', '', 'barre');
+        const plein = element('div');
+        plein.style.width = (but ? Math.min(100, mange / but * 100) : 0) + '%';
+        plein.style.background = m[5];
+        barre.append(plein);
+        ligne.append(texte, barre);
+        return ligne;
+      });
+      const sans = duJour.filter(function (a) {
+        return MACROS.some(function (m) { return typeof a[m[0]] !== 'number'; });
+      }).length;
+      if (sans) lignes.push(element('p', 'Totaux incomplets : détail manquant pour ' + sans + (sans > 1 ? ' aliments.' : ' aliment.'), 'vide'));
+      if (!donnees.objectif) {
+        lignes.push(element('p', 'Règle un objectif de calories pour voir les repères.', 'vide'));
+      }
+      $('macros').replaceChildren.apply($('macros'), lignes);
     }
 
     // --- La courbe de poids : tous les poids notés, placés selon leur date ---
@@ -334,11 +540,6 @@
     function mifflin(p) { // Mifflin-St Jeor (1990) : la formule retenue
       return 10 * p.poids + 6.25 * p.taille - 5 * p.age + (p.sexe === 'homme' ? 5 : -161);
     }
-    function harrisBenedict(p) { // Harris-Benedict revue en 1984 : pour comparer
-      return p.sexe === 'homme'
-        ? 88.362 + 13.397 * p.poids + 4.799 * p.taille - 5.677 * p.age
-        : 447.593 + 9.247 * p.poids + 3.098 * p.taille - 4.330 * p.age;
-    }
     function maintien(p) { return Math.round(mifflin(p) * p.activite); }
 
     function dernierPoids() {
@@ -351,11 +552,7 @@
       $('prendreMaintien').hidden = !p;
       if (!p) { $('besoins').textContent = 'Âge, taille, poids et activité donnent une base de départ.'; return; }
       const total = maintien(p);
-      let texte = 'Au repos (métabolisme de base) : ' + Math.round(mifflin(p)) + ' kcal\n' +
-        'Pour garder son poids : environ ' + total + ' kcal par jour\n' +
-        'Calculé avec ' + nombreFr(p.poids) + ' kg (formule Mifflin-St Jeor).\n' +
-        'Autre formule (Harris-Benedict) : ' + Math.round(harrisBenedict(p)) + ' au repos, ' + Math.round(harrisBenedict(p) * p.activite) + ' par jour.\n' +
-        "C'est une estimation : l'écart réel peut dépasser 10 %.";
+      let texte = 'Environ ' + total + ' kcal par jour pour garder son poids (estimation).';
       if (dernierPoids() && dernierPoids() !== p.poids) texte += '\nLe poids noté a changé : touche Calculer.';
       $('besoins').textContent = texte;
       $('prendreMaintien').textContent = 'Mettre ' + total + ' kcal comme objectif';
@@ -393,6 +590,8 @@
     function ouvrir(titre, champs, valider, supprimer) {
       $('titre').textContent = titre;
       $('erreur').textContent = '';
+      const repli = element('details'); // les cases facultatives, repliées
+      repli.append(element('summary', 'Protéines, glucides, lipides (facultatif)'));
       $('champs').replaceChildren.apply($('champs'), champs.map(function (c) {
         const label = element('label', c.texte);
         const input = element(c.choix ? 'select' : 'input'); // une liste ou une case à remplir
@@ -412,12 +611,22 @@
         input.value = c.valeur === undefined || c.valeur === null ? '' : String(c.valeur).replace('.', c.chiffre ? ',' : '.');
         label.append(input);
         return label;
+      }).filter(function (label, i) {
+        if (!champs[i].replie) return true;
+        repli.append(label);
+        return false;
       }));
+      if (repli.children.length > 1) {
+        const favori = $('champs').querySelector('[name=favori]');
+        $('champs').insertBefore(repli, favori && favori.parentNode);
+      }
       $('recherche').hidden = true;
       viderRecherche();
       auMomentDeValider = valider;
       auMomentDeSupprimer = supprimer;
       $('supprimer').hidden = !supprimer;
+      $('copierAliment').hidden = true;
+      $('valider').disabled = false;
       $('fenetre').showModal();
     }
 
@@ -435,7 +644,9 @@
         { nom: 'grammes', texte: 'Quantité mangée (en grammes)', chiffre: true, valeur: ancien && ancien.grammes },
         { nom: 'kcal100', texte: "Calories pour 100 g (écrit sur l'emballage)", chiffre: true, valeur: ancien && ancien.kcal100 },
         { nom: 'favori', texte: 'Garder dans mes favoris', cocher: true }
-      ], function (v) {
+      ].concat(MACROS.map(function (m) {
+        return { nom: m[0], texte: m[1] + ' pour 100 g (en grammes)', chiffre: true, replie: true, valeur: ancien && ancien[m[0]] };
+      })), function (v) {
         const nom = v.nom.trim();
         const grammes = lireNombre(v.grammes, 1, 5000);
         const kcal100 = lireNombre(v.kcal100, 0, 900);
@@ -443,18 +654,30 @@
         if (grammes === null) return 'Quantité : un nombre entre 1 et 5000 grammes.';
         if (kcal100 === null) return 'Calories pour 100 g : un nombre entre 0 et 900.';
         const saisie = { nom: nom, grammes: grammes, kcal100: kcal100 };
+        for (const m of MACROS) {
+          const vide = v[m[0]].trim() === '';
+          const n = vide ? null : lireNombre(v[m[0]], 0, 100);
+          if (!vide && n === null) return m[1] + ' pour 100 g : un nombre entre 0 et 100.';
+          saisie[m[0]] = n;
+        }
         if (v.favori) { // un seul favori par nom : le dernier remplace le précédent
           retirerFavori(nom);
           donnees.favoris.push(Object.assign({}, saisie));
         }
         if (ancien) Object.assign(ancien, saisie);
-        else donnees.aliments.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jour: jourChoisi, repas: repas }, saisie));
+        else donnees.aliments.push(Object.assign({ id: nouvelId(), jour: jourChoisi, repas: repas }, saisie));
       }, ancien && function () {
         donnees.aliments = donnees.aliments.filter(function (a) { return a.id !== ancien.id; });
         donnees.supprimes.push(ancien.id);
       });
       $('recherche').hidden = !!ancien; // la recherche sert seulement à ajouter
+      $('copierAliment').hidden = !ancien;
+      $('copierAliment').onclick = function () {
+        $('fenetre').close();
+        copier(ancien.nom, [ancien]);
+      };
       afficherFavoris();
+      $('titre').focus(); // pas de clavier tant qu'on n'a pas touché une case
     }
 
     // --- Les aliments favoris ---
@@ -475,6 +698,7 @@
           remplir('nom', f.nom);
           remplir('grammes', String(f.grammes).replace('.', ','));
           remplir('kcal100', String(f.kcal100).replace('.', ','));
+          MACROS.forEach(function (m) { remplir(m[0], typeof f[m[0]] === 'number' ? String(f[m[0]]).replace('.', ',') : ''); });
           $('champs').querySelector('[name=grammes]').focus();
         };
         const retirer = element('button', '✕');
@@ -585,6 +809,7 @@
         // Les cases sont toujours remplacées : rien ne doit rester du produit précédent
         remplir('nom', nom && marque ? nom + ' (' + marque + ')' : nom);
         remplir('kcal100', connues ? kcal : '');
+        remplirMacros(p && p.nutriments);
         if (!p) $('etatCode').textContent = 'Produit inconnu. Remplis les cases à la main.';
         else if (!nom || !connues) $('etatCode').textContent = "Fiche incomplète : complète les cases avec l'emballage.";
         else {
@@ -643,6 +868,7 @@
           bouton.onclick = function () {
             remplir('nom', marque ? nom + ' (' + marque + ')' : nom);
             remplir('kcal100', kcal);
+            remplirMacros(p.nutriments);
             $('resultats').replaceChildren();
             $('etatRecherche').textContent = "Choisi. Vérifie avec l'emballage, puis entre les grammes.";
             $('champs').querySelector('[name=grammes]').focus();
@@ -702,12 +928,21 @@
     };
 
     $('regler').onclick = function () {
-      ouvrir('Objectif par jour', [{ nom: 'kcal', texte: 'Calories (à fixer avec un médecin ou un diététicien). Laisse vide pour aucun objectif.', chiffre: true, valeur: donnees.objectif }], function (v) {
-        if (v.kcal.trim() === '') { donnees.objectif = null; return; }
-        const kcal = lireNombre(v.kcal, 1200, 5000);
-        if (kcal === null) return 'Un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.';
-        donnees.objectif = Math.round(kcal);
+      ouvrir('Objectifs par jour', [{ nom: 'kcal', texte: 'Calories (à fixer avec un médecin ou un diététicien). Laisse vide pour aucun objectif.', chiffre: true, valeur: donnees.objectif }].concat(MACROS.map(function (m) {
+        const choix = [];
+        for (let n = 5; n <= 80; n += 5) choix.push([String(n), n + ' %']);
+        return { nom: m[0], texte: m[1], choix: choix, valeur: String(pourcent(m)) };
+      })), function (v) {
+        const kcal = v.kcal.trim() === '' ? null : lireNombre(v.kcal, 1200, 5000);
+        if (v.kcal.trim() !== '' && kcal === null) return 'Calories : un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.';
+        const parts = {};
+        MACROS.forEach(function (m) { parts[m[0]] = Number(v[m[0]]); });
+        if (MACROS.reduce(function (s, m) { return s + parts[m[0]]; }, 0) !== 100) return 'Le total doit faire 100 %.';
+        donnees.objectif = kcal === null ? null : Math.round(kcal);
+        donnees.parts = parts;
+        delete donnees.macros;
       });
+      apercuObjectifs();
     };
 
     function terminer() {
@@ -732,6 +967,17 @@
     $('annuler').onclick = function () { arreterScan(); $('fenetre').close(); };
     $('veille').onclick = function () { changerJour(-1); };
     $('lendemain').onclick = function () { changerJour(1); };
+    $('date').onclick = function () { $('calendrier').showPicker(); };
+    $('calendrier').onchange = function () {
+      const choisi = $('calendrier').value;
+      if (choisi) jour = choisi > dernierJourPossible() ? dernierJourPossible() : choisi;
+      afficher();
+    };
+    $('viderCopie').onclick = function () {
+      delete donnees.copie;
+      enregistrer();
+      afficher();
+    };
 
     // Si l'appli reste ouverte après minuit, on passe au nouveau jour
     document.addEventListener('visibilitychange', function () {
