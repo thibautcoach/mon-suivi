@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon suivi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f2f4f3; color: #1d2320; }
+    main { max-width: 440px; margin: 0 auto; padding: 16px; }
+    h1 { margin: 8px 0 0; font-size: 1.6rem; }
+    h2 { margin: 0; font-size: 1.05rem; }
+    .date { margin: 4px 0 16px; color: #5b6660; }
+    section { background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+    .total { background: #1f6f4a; color: #fff; text-align: center; }
+    .total strong { display: block; font-size: 2.4rem; }
+    .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .vide { margin: 4px 0 0; color: #5b6660; font-size: 0.9rem; }
+    button { border: 0; border-radius: 10px; padding: 10px 14px; font-size: 1rem; background: #e3efe8; color: #14492f; cursor: pointer; }
+    #message { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 408px; margin: 0 auto; padding: 12px; border-radius: 10px; background: #1d2320; color: #fff; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mon suivi</h1>
+    <p class="date" id="date"></p>
+
+    <section class="total">
+      Total du jour
+      <strong>0 kcal</strong>
+      Objectif : à définir
+    </section>
+
+    <section class="ligne">
+      <div><h2>Petit-déjeuner</h2><p class="vide">Rien pour l'instant</p></div>
+      <button type="button">Ajouter</button>
+    </section>
+    <section class="ligne">
+      <div><h2>Déjeuner</h2><p class="vide">Rien pour l'instant</p></div>
+      <button type="button">Ajouter</button>
+    </section>
+    <section class="ligne">
+      <div><h2>Dîner</h2><p class="vide">Rien pour l'instant</p></div>
+      <button type="button">Ajouter</button>
+    </section>
+    <section class="ligne">
+      <div><h2>Collation</h2><p class="vide">Rien pour l'instant</p></div>
+      <button type="button">Ajouter</button>
+    </section>
+
+    <section class="ligne">
+      <div><h2>Poids</h2><p class="vide">Pas encore noté</p></div>
+      <button type="button">Noter</button>
+    </section>
+
+    <p><a href="camera.html">Tester la caméra</a></p>
+  </main>
+
+  <p id="message" role="status" hidden></p>
+
+  <script>
+    // Affiche la date du jour en français
+    document.getElementById('date').textContent =
+      new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    // Pour l'instant, les boutons affichent juste un message
+    const message = document.getElementById('message');
+    let minuteur;
+    document.querySelectorAll('button').forEach(function (bouton) {
+      bouton.addEventListener('click', function () {
+        message.textContent = 'Bientôt disponible (étape 3)';
+        message.hidden = false;
+        clearTimeout(minuteur);
+        minuteur = setTimeout(function () { message.hidden = true; }, 2000);
+      });
+    });
+  </script>
+</body>
+</html>

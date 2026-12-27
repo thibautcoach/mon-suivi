@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test de la caméra</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f2f4f3; color: #1d2320; }
+    main { max-width: 440px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.4rem; }
+    video { width: 100%; border-radius: 14px; background: #000; min-height: 240px; }
+    button { width: 100%; border: 0; border-radius: 10px; padding: 14px; font-size: 1.05rem; background: #1f6f4a; color: #fff; cursor: pointer; }
+    p { line-height: 1.4; }
+    a { color: #14492f; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Test de la caméra</h1>
+    <p>Aucune image n'est enregistrée ni envoyée.</p>
+    <button type="button" id="demarrer">Démarrer la caméra</button>
+    <p id="etat" role="status"></p>
+    <video id="video" autoplay muted playsinline></video>
+    <p id="codes"></p>
+    <p><a href="index.html">Retour à l'accueil</a></p>
+  </main>
+
+  <script>
+    const etat = document.getElementById('etat');
+    const video = document.getElementById('video');
+
+    // Indique si le navigateur sait lire les codes-barres tout seul (utile pour l'étape 6)
+    document.getElementById('codes').textContent = 'BarcodeDetector' in window
+      ? 'Lecture des codes-barres intégrée : oui'
+      : 'Lecture des codes-barres intégrée : non (on ajoutera un outil pour ça)';
+
+    document.getElementById('demarrer').addEventListener('click', async function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        etat.textContent = 'Caméra impossible ici : il faut une adresse en https.';
+        return;
+      }
+      etat.textContent = 'Demande en cours…';
+      try {
+        // "environment" = la caméra arrière du téléphone
+        video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        etat.textContent = 'La caméra fonctionne !';
+      } catch (erreur) {
+        const explications = {
+          NotAllowedError: 'Tu as refusé la caméra, ou elle est bloquée dans les réglages.',
+          NotFoundError: 'Aucune caméra trouvée.',
+          NotReadableError: 'La caméra est déjà utilisée par une autre application.'
+        };
+        etat.textContent = (explications[erreur.name] || 'La caméra ne démarre pas.') + ' (' + erreur.name + ')';
+      }
+    });
+  </script>
+</body>
+</html>
