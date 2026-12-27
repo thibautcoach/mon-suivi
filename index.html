@@ -60,6 +60,11 @@
       <button type="button" id="noter"></button>
     </section>
 
+    <section class="ligne">
+      <div><h2>Envoi</h2><p class="vide" id="etatEnvoi" role="status"></p></div>
+      <button type="button" id="reglerEnvoi">Réglages</button>
+    </section>
+
     <p><a href="camera.html">Tester la caméra</a></p>
   </main>
 
@@ -91,6 +96,58 @@
     } catch (e) {
       lectureImpossible = true; // on n'écrase surtout pas les anciennes données
       alerter('Impossible de lire les données enregistrées. Rien ne sera modifié.');
+    }
+
+    // Ce qui a été supprimé doit aussi l'être dans la feuille
+    donnees.supprimes = donnees.supprimes || [];
+    donnees.poidsSupprimes = donnees.poidsSupprimes || [];
+
+    // --- L'envoi vers le Google Sheet ---
+    // L'adresse et le code sont tapés sur le téléphone, jamais écrits dans ce fichier (il est public)
+    const CLE_ENVOI = 'suivi-envoi';
+    let envoi = null;
+    try { envoi = JSON.parse(localStorage.getItem(CLE_ENVOI)); } catch (e) { /* à régler de nouveau */ }
+    let envoiEnCours = false;
+    let aRenvoyer = false;
+
+    function direEnvoi(message) { $('etatEnvoi').textContent = message; }
+
+    async function envoyer() {
+      if (lectureImpossible) return;
+      if (!envoi) { direEnvoi('Pas encore réglé'); return; }
+      if (envoiEnCours) { aRenvoyer = true; return; }
+      envoiEnCours = true;
+      aRenvoyer = false;
+      direEnvoi('Envoi en cours…');
+      const arret = new AbortController();
+      const minuteur = setTimeout(function () { arret.abort(); }, 30000);
+      try {
+        // On envoie tout à chaque fois : un envoi raté est ainsi rattrapé par le suivant
+        const reponse = await fetch(envoi.adresse, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            code: envoi.code,
+            aliments: donnees.aliments,
+            supprimes: donnees.supprimes,
+            poids: donnees.poids,
+            poidsSupprimes: donnees.poidsSupprimes
+          }),
+          signal: arret.signal
+        });
+        const resultat = await reponse.json();
+        if (resultat.ok) {
+          const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+          direEnvoi('Envoyé à ' + heure + ' ✓');
+        } else {
+          direEnvoi(resultat.erreur === 'code' ? 'Code secret refusé' : 'La feuille a signalé une erreur');
+        }
+      } catch (e) {
+        direEnvoi('En attente : pas de connexion ou mauvaise adresse');
+      }
+      clearTimeout(minuteur);
+      envoiEnCours = false;
+      if (aRenvoyer) envoyer(); // une saisie a été faite pendant l'envoi
     }
 
     function alerter(message) {
@@ -225,6 +282,7 @@
         else donnees.aliments.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jour: jourChoisi, repas: repas }, saisie));
       }, ancien && function () {
         donnees.aliments = donnees.aliments.filter(function (a) { return a.id !== ancien.id; });
+        donnees.supprimes.push(ancien.id);
       });
     }
 
@@ -235,7 +293,30 @@
         const kg = lireNombre(v.kg, 30, 300);
         if (kg === null) return 'Un nombre entre 30 et 300 kg.';
         donnees.poids[jourChoisi] = kg;
-      }, ancien && function () { delete donnees.poids[jourChoisi]; });
+        donnees.poidsSupprimes = donnees.poidsSupprimes.filter(function (j) { return j !== jourChoisi; });
+      }, ancien && function () {
+        delete donnees.poids[jourChoisi];
+        donnees.poidsSupprimes.push(jourChoisi);
+      });
+    };
+
+    $('reglerEnvoi').onclick = function () {
+      ouvrir('Envoi vers la feuille', [
+        { nom: 'adresse', texte: 'Adresse de la feuille (se termine par /exec)', valeur: envoi && envoi.adresse },
+        { nom: 'code', texte: 'Code secret', valeur: envoi && envoi.code }
+      ], function (v) {
+        const adresse = v.adresse.trim();
+        const code = v.code.trim();
+        if (!adresse && !code) {
+          envoi = null;
+          localStorage.removeItem(CLE_ENVOI);
+          return;
+        }
+        if (!adresse.startsWith('https://script.google.com/') || !adresse.endsWith('/exec')) return "L'adresse doit commencer par https://script.google.com/ et finir par /exec.";
+        if (code.length < 8) return 'Le code secret fait au moins 8 caractères.';
+        envoi = { adresse: adresse, code: code };
+        localStorage.setItem(CLE_ENVOI, JSON.stringify(envoi));
+      });
     };
 
     $('regler').onclick = function () {
@@ -251,6 +332,7 @@
       enregistrer();
       $('fenetre').close();
       afficher();
+      envoyer();
     }
 
     $('formulaire').onsubmit = function (evenement) {
@@ -271,13 +353,19 @@
     // Si l'appli reste ouverte après minuit, on passe au nouveau jour
     document.addEventListener('visibilitychange', function () {
       const maintenant = cleJour(new Date());
-      if (document.hidden || maintenant === dernierAujourdhui) return;
+      if (document.hidden) return;
+      envoyer();
+      if (maintenant === dernierAujourdhui) return;
       if (jour === dernierAujourdhui) jour = maintenant;
       dernierAujourdhui = maintenant;
       afficher();
     });
 
+    // Dès que la connexion revient, on rattrape les envois
+    window.addEventListener('online', envoyer);
+
     afficher();
+    envoyer();
   </script>
 </body>
 </html>
