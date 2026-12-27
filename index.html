@@ -25,7 +25,9 @@
     dialog { width: calc(100% - 32px); max-width: 408px; border: 0; border-radius: 14px; padding: 18px; }
     dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
     label { display: block; margin-top: 12px; font-size: 0.95rem; }
-    input { width: 100%; margin-top: 4px; padding: 12px; font-size: 1.05rem; border: 1px solid #c5cdc8; border-radius: 10px; }
+    input, select { width: 100%; margin-top: 4px; padding: 12px; font-size: 1.05rem; border: 1px solid #c5cdc8; border-radius: 10px; background: #fff; }
+    #besoins { white-space: pre-line; line-height: 1.5; }
+    #prendreMaintien { width: 100%; margin-top: 8px; }
     .erreur { color: #a3261b; min-height: 1.2em; margin: 8px 0; }
     .actions { display: flex; gap: 8px; }
     .actions button { flex: 1; }
@@ -61,6 +63,15 @@
     <section class="ligne">
       <div><h2>Poids</h2><p class="vide" id="poids"></p></div>
       <button type="button" id="noter"></button>
+    </section>
+
+    <section>
+      <div class="ligne">
+        <h2>Besoins en calories</h2>
+        <button type="button" id="calculer">Calculer</button>
+      </div>
+      <p class="vide" id="besoins"></p>
+      <button type="button" id="prendreMaintien" hidden></button>
     </section>
 
     <section class="ligne">
@@ -245,7 +256,74 @@
       const kg = donnees.poids[jour];
       $('poids').textContent = kg ? nombreFr(kg) + ' kg' : 'Pas encore noté';
       $('noter').textContent = kg ? 'Corriger' : 'Noter';
+      afficherBesoins();
     }
+
+    // --- Les besoins en calories (formules pour adultes) ---
+    const ACTIVITES = [
+      ['1.2', 'Très peu actif : assis, pas de sport'],
+      ['1.375', 'Peu actif : sport 1 à 3 fois par semaine'],
+      ['1.55', 'Actif : sport 3 à 5 fois par semaine'],
+      ['1.725', 'Très actif : sport 6 à 7 fois par semaine'],
+      ['1.9', 'Extrêmement actif : travail physique et sport']
+    ];
+
+    // Métabolisme de base = calories dépensées au repos complet. p = { sexe, age, taille, poids }
+    function mifflin(p) { // Mifflin-St Jeor (1990) : la formule retenue
+      return 10 * p.poids + 6.25 * p.taille - 5 * p.age + (p.sexe === 'homme' ? 5 : -161);
+    }
+    function harrisBenedict(p) { // Harris-Benedict revue en 1984 : pour comparer
+      return p.sexe === 'homme'
+        ? 88.362 + 13.397 * p.poids + 4.799 * p.taille - 5.677 * p.age
+        : 447.593 + 9.247 * p.poids + 3.098 * p.taille - 4.330 * p.age;
+    }
+    function maintien(p) { return Math.round(mifflin(p) * p.activite); }
+
+    function dernierPoids() {
+      const jours = Object.keys(donnees.poids).sort();
+      return jours.length ? donnees.poids[jours[jours.length - 1]] : null;
+    }
+
+    function afficherBesoins() {
+      const p = donnees.profil;
+      $('prendreMaintien').hidden = !p;
+      if (!p) { $('besoins').textContent = 'Âge, taille, poids et activité donnent une base de départ.'; return; }
+      const total = maintien(p);
+      let texte = 'Au repos (métabolisme de base) : ' + Math.round(mifflin(p)) + ' kcal\n' +
+        'Pour garder son poids : environ ' + total + ' kcal par jour\n' +
+        'Calculé avec ' + nombreFr(p.poids) + ' kg (formule Mifflin-St Jeor).\n' +
+        'Autre formule (Harris-Benedict) : ' + Math.round(harrisBenedict(p)) + ' au repos, ' + Math.round(harrisBenedict(p) * p.activite) + ' par jour.\n' +
+        "C'est une estimation : l'écart réel peut dépasser 10 %.";
+      if (dernierPoids() && dernierPoids() !== p.poids) texte += '\nLe poids noté a changé : touche Calculer.';
+      $('besoins').textContent = texte;
+      $('prendreMaintien').textContent = 'Mettre ' + total + ' kcal comme objectif';
+    }
+
+    $('calculer').onclick = function () {
+      const p = donnees.profil || {};
+      ouvrir('Besoins en calories', [
+        { nom: 'sexe', texte: 'Sexe', choix: [['homme', 'Homme'], ['femme', 'Femme']], valeur: p.sexe || 'homme' },
+        { nom: 'age', texte: 'Âge (18 ans ou plus)', chiffre: true, valeur: p.age },
+        { nom: 'taille', texte: 'Taille en centimètres', chiffre: true, valeur: p.taille },
+        { nom: 'poids', texte: 'Poids en kilos', chiffre: true, valeur: dernierPoids() || p.poids },
+        { nom: 'activite', texte: 'Activité habituelle (dans le doute, choisis la plus basse)', choix: ACTIVITES, valeur: p.activite || '1.2' }
+      ], function (v) {
+        const age = lireNombre(v.age, 18, 100);
+        const taille = lireNombre(v.taille, 120, 230);
+        const poids = lireNombre(v.poids, 30, 300);
+        if (age === null) return 'Âge : de 18 à 100 ans (ces formules sont pour les adultes).';
+        if (taille === null) return 'Taille en centimètres, par exemple 175.';
+        if (poids === null) return 'Poids : un nombre entre 30 et 300 kg.';
+        donnees.profil = { sexe: v.sexe, age: age, taille: taille, poids: poids, activite: Number(v.activite) };
+      });
+    };
+
+    $('prendreMaintien').onclick = function () {
+      // Mêmes limites que l'objectif saisi à la main
+      donnees.objectif = Math.min(5000, Math.max(1200, maintien(donnees.profil)));
+      enregistrer();
+      afficher();
+    };
 
     // --- La fenêtre de saisie ---
     let auMomentDeValider, auMomentDeSupprimer;
@@ -255,9 +333,14 @@
       $('erreur').textContent = '';
       $('champs').replaceChildren.apply($('champs'), champs.map(function (c) {
         const label = element('label', c.texte);
-        const input = element('input');
+        const input = element(c.choix ? 'select' : 'input'); // une liste ou une case à remplir
         input.name = c.nom;
         input.autocomplete = 'off';
+        (c.choix || []).forEach(function (o) {
+          const option = element('option', o[1]);
+          option.value = o[0];
+          input.append(option);
+        });
         if (c.chiffre) input.inputMode = 'decimal';
         input.value = c.valeur === undefined || c.valeur === null ? '' : String(c.valeur).replace('.', c.chiffre ? ',' : '.');
         label.append(input);
