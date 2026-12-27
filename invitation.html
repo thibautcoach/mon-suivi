@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Créer une invitation</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b0a0d; color: #f1ecec; }
+  main { max-width: 440px; margin: 0 auto; padding: 16px; }
+  label { display: block; margin-top: 14px; }
+  input, textarea { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 10px; font: inherit; border-radius: 10px; border: 1px solid #57424c; background: #16131a; color: #f1ecec; }
+  button { border: 0; border-radius: 10px; padding: 12px 16px; margin-top: 10px; font-size: 1rem; background: #c3121f; color: #fff; cursor: pointer; }
+  button.second { background: #2a1e25; }
+  p { color: #d6ced2; }
+  #erreur { color: #ff9a9f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Créer une invitation</h1>
+  <p>Cette page est pour toi, pas pour la personne invitée. Rien n'est envoyé ni enregistré ici.</p>
+  <label>Adresse de ta feuille (finit par /exec)
+    <input id="adresse" autocomplete="off">
+  </label>
+  <label>Code de cette personne (au moins 8 caractères)
+    <input id="code" autocomplete="off">
+  </label>
+  <button type="button" class="second" id="hasard">Inventer un code</button>
+  <button type="button" id="creer">Créer le message</button>
+  <p id="erreur" role="alert"></p>
+  <div id="resultat" hidden>
+    <label>Message à envoyer en privé
+      <textarea id="message" rows="9" readonly></textarea>
+    </label>
+    <button type="button" id="copier">Copier</button>
+  </div>
+</main>
+<script>
+  'use strict';
+  const $ = function (id) { return document.getElementById(id); };
+
+  $('hasard').onclick = function () {
+    const lettres = 'abcdefghijkmnpqrstuvwxyz23456789';
+    $('code').value = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (n) { return lettres[n % lettres.length]; }).join('');
+    $('resultat').hidden = true;
+  };
+
+  $('creer').onclick = function () {
+    const adresse = $('adresse').value.trim();
+    const code = $('code').value.trim();
+    $('resultat').hidden = true;
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(adresse)) {
+      $('erreur').textContent = "L'adresse doit commencer par https://script.google.com/macros/s/ et finir par /exec.";
+      return;
+    }
+    // Que des lettres sans accent, chiffres et signes simples : le lien reste lisible par l'appli
+    if (code.length < 8 || !/^[\x20-\x7e]+$/.test(code)) {
+      $('erreur').textContent = 'Le code fait au moins 8 caractères, sans accents.';
+      return;
+    }
+    $('erreur').textContent = '';
+    const paquet = btoa(JSON.stringify({ a: adresse, c: code })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const lien = new URL('./', location.href).href + '#invitation=' + paquet;
+    $('message').value = 'Salut ! Voici ton appli de suivi.\n\n' +
+      '1. Ouvre ce lien avec Chrome :\n' + lien + '\n\n' +
+      "2. Lis le message, puis touche « J'accepte ».\n" +
+      "3. Menu ⋮ > Ajouter à l'écran d'accueil > Installer.\n\n" +
+      'Ce lien est personnel, ne le transfère pas.';
+    $('resultat').hidden = false;
+  };
+
+  $('copier').onclick = function () {
+    navigator.clipboard.writeText($('message').value).then(
+      function () { $('copier').textContent = 'Copié ✓'; },
+      function () { $('message').select(); });
+  };
+</script>
+</body>
+</html>

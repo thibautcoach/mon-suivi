@@ -661,6 +661,7 @@
       $('supprimer').hidden = !supprimer;
       $('copierAliment').hidden = true;
       $('valider').disabled = false;
+      $('valider').textContent = 'Enregistrer';
       $('fenetre').showModal();
     }
 
@@ -961,6 +962,36 @@
       });
     };
 
+    // --- Lien d'invitation : règle l'envoi sans rien taper, après accord ---
+    function lireInvitation() {
+      const trouve = location.hash.match(/^#invitation=([A-Za-z0-9_-]+)$/);
+      if (!trouve) return;
+      history.replaceState(null, '', location.pathname + location.search); // le code ne reste pas dans l'adresse
+      let recu = null;
+      try {
+        const octets = atob(trouve[1].replace(/-/g, '+').replace(/_/g, '/'));
+        recu = JSON.parse(octets);
+      } catch (e) { /* lien abîmé */ }
+      // Seule une feuille Google peut recevoir les données
+      if (!recu || !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(recu.a) ||
+          typeof recu.c !== 'string' || recu.c.length < 8) {
+        alert("Ce lien d'invitation ne marche pas. Demande à ton coach de te le renvoyer.");
+        return;
+      }
+      if ($('fenetre').open) $('fenetre').close();
+      ouvrir('Rejoindre le suivi', [], function () {
+        envoi = { adresse: recu.a, code: recu.c };
+        localStorage.setItem(CLE_ENVOI, JSON.stringify(envoi));
+      });
+      $('champs').replaceChildren(
+        element('p', "Si tu acceptes, tes repas et ton poids (y compris ceux déjà notés) seront envoyés à la personne qui t'a donné ce lien."),
+        element('p', "N'accepte que si tu la connais et que tu es d'accord. Tu peux arrêter à tout moment : Envoi > Réglages, puis vide les deux cases."),
+        element('p', 'Ouvre ce lien avec Chrome, puis installe l\'icône.', 'vide'));
+      if (envoi && envoi.adresse !== recu.a) $('champs').append(element('p', "Attention : ce lien remplace ton envoi actuel.", 'erreur'));
+      $('valider').textContent = "J'accepte";
+    }
+    window.addEventListener('hashchange', lireInvitation);
+
     $('regler').onclick = function () {
       ouvrir('Objectifs par jour', [{ nom: 'kcal', texte: 'Calories (à fixer avec un médecin ou un diététicien). Laisse vide pour aucun objectif.', chiffre: true, valeur: donnees.objectif }].concat(MACROS.map(function (m) {
         const choix = [];
@@ -1032,6 +1063,7 @@
 
     afficher();
     envoyer();
+    lireInvitation();
   </script>
 </body>
 </html>
