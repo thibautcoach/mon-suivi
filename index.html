@@ -36,7 +36,8 @@
     [hidden] { display: none !important; }
     #alerte { background: #fbe9e7; color: #a3261b; }
     #recherche { border-bottom: 1px solid #c5cdc8; }
-    #chercher { width: 100%; margin-top: 8px; }
+    #chercher, #scanner, #arreterScan, #chercherCode { width: 100%; margin-top: 8px; }
+    #video { width: 100%; max-height: 40vh; margin-top: 8px; border-radius: 10px; background: #000; object-fit: cover; }
     #resultats { max-height: 40vh; overflow-y: auto; }
   </style>
 </head>
@@ -87,6 +88,14 @@
     <form id="formulaire" novalidate>
       <h2 id="titre"></h2>
       <div id="recherche" hidden>
+        <button type="button" id="scanner">📷 Scanner un code-barres</button>
+        <video id="video" autoplay muted playsinline hidden></video>
+        <button type="button" id="arreterScan" hidden>Arrêter la caméra</button>
+        <label>Ou tape les chiffres sous le code-barres
+          <input id="code" inputmode="numeric" enterkeyhint="search" autocomplete="off">
+        </label>
+        <button type="button" id="chercherCode">Trouver ce code</button>
+        <p class="vide" id="etatCode" role="status"></p>
         <label>Chercher un produit
           <input id="mots" type="search" enterkeyhint="search" autocomplete="off" placeholder="ex. yaourt nature danone">
         </label>
@@ -393,7 +402,111 @@
       $('etatRecherche').textContent = '';
       $('resultats').replaceChildren();
       $('chercher').disabled = false;
+      arreterScan();
+      $('code').value = '';
+      $('etatCode').textContent = '';
     }
+
+    // --- Le code-barres ---
+    let numeroScan = 0; // change à chaque démarrage ou arrêt de la caméra
+    let flux = null;    // l'image de la caméra, tant qu'elle tourne
+    let numeroCode = 0; // pour ignorer une fiche arrivée trop tard
+
+    function arreterScan() {
+      numeroScan++;
+      numeroCode++;
+      if (flux) flux.getTracks().forEach(function (piste) { piste.stop(); });
+      flux = null;
+      $('video').srcObject = null;
+      $('video').hidden = true;
+      $('arreterScan').hidden = true;
+      $('scanner').hidden = false;
+    }
+
+    async function scanner() {
+      if (!('BarcodeDetector' in window)) {
+        $('etatCode').textContent = "Ce téléphone ne sait pas lire les codes-barres tout seul. Tape les chiffres.";
+        return;
+      }
+      arreterScan();
+      const numero = numeroScan;
+      $('scanner').hidden = true;
+      $('arreterScan').hidden = false;
+      $('etatCode').textContent = 'Démarrage de la caméra…';
+      try {
+        const lecteur = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+        const image = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (numero !== numeroScan) { // fenêtre fermée entre-temps
+          image.getTracks().forEach(function (piste) { piste.stop(); });
+          return;
+        }
+        flux = image;
+        $('video').srcObject = image;
+        $('video').hidden = false;
+        await $('video').play();
+        $('etatCode').textContent = 'Vise le code-barres.';
+        while (numero === numeroScan) {
+          const trouves = await lecteur.detect($('video'));
+          if (numero !== numeroScan) return;
+          if (trouves.length) {
+            const code = trouves[0].rawValue;
+            arreterScan();
+            $('code').value = code;
+            trouverCode();
+            return;
+          }
+          await new Promise(function (suite) { setTimeout(suite, 250); });
+        }
+      } catch (e) {
+        if (numero !== numeroScan) return;
+        arreterScan();
+        $('etatCode').textContent = e.name === 'NotAllowedError'
+          ? 'Caméra refusée : autorise-la dans les réglages de Chrome, ou tape les chiffres.'
+          : 'Le scan ne démarre pas. Tape les chiffres.';
+      }
+    }
+
+    async function trouverCode() {
+      const code = $('code').value.replace(/\s/g, '');
+      if (!/^\d{8,14}$/.test(code)) { $('etatCode').textContent = 'Un code-barres a entre 8 et 14 chiffres.'; return; }
+      const numero = ++numeroCode;
+      $('etatCode').textContent = 'Recherche du produit…';
+      const arret = new AbortController();
+      const minuteur = setTimeout(function () { arret.abort(); }, 15000);
+      try {
+        const reponse = await fetch('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=product_name,product_name_fr,brands,nutriments', { signal: arret.signal });
+        if (!reponse.ok && reponse.status !== 404) throw new Error(reponse.status);
+        const fiche = await reponse.json();
+        if (numero !== numeroCode) return;
+        const p = fiche.product;
+        const nom = p ? String(p.product_name_fr || p.product_name || '').trim() : '';
+        const kcal = Math.round(p && p.nutriments ? p.nutriments['energy-kcal_100g'] : NaN);
+        const connues = kcal >= 0 && kcal <= 900;
+        const marque = p ? String(p.brands || '').split(',')[0].trim() : '';
+        // Les cases sont toujours remplacées : rien ne doit rester du produit précédent
+        remplir('nom', nom && marque ? nom + ' (' + marque + ')' : nom);
+        remplir('kcal100', connues ? kcal : '');
+        if (!p) $('etatCode').textContent = 'Produit inconnu. Remplis les cases à la main.';
+        else if (!nom || !connues) $('etatCode').textContent = "Fiche incomplète : complète les cases avec l'emballage.";
+        else {
+          $('etatCode').textContent = "Trouvé : " + nom + ". Vérifie avec l'emballage, puis entre les grammes.";
+          $('champs').querySelector('[name=grammes]').focus();
+        }
+      } catch (e) {
+        if (numero === numeroCode) $('etatCode').textContent = 'La base ne répond pas. Vérifie internet, ou remplis à la main.';
+      } finally {
+        clearTimeout(minuteur);
+      }
+    }
+
+    $('scanner').onclick = scanner;
+    $('arreterScan').onclick = function () { arreterScan(); $('etatCode').textContent = ''; };
+    $('chercherCode').onclick = trouverCode;
+    $('code').onkeydown = function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); trouverCode(); }
+    };
+    $('fenetre').addEventListener('close', arreterScan); // la caméra s'éteint avec la fenêtre
+    document.addEventListener('visibilitychange', function () { if (document.hidden) arreterScan(); });
 
     function remplir(nom, valeur) { $('champs').querySelector('[name=' + nom + ']').value = valeur; }
 
@@ -500,6 +613,7 @@
 
     function terminer() {
       enregistrer();
+      arreterScan();
       $('fenetre').close();
       afficher();
       envoyer();
@@ -516,7 +630,7 @@
       auMomentDeSupprimer();
       terminer();
     };
-    $('annuler').onclick = function () { $('fenetre').close(); };
+    $('annuler').onclick = function () { arreterScan(); $('fenetre').close(); };
     $('veille').onclick = function () { changerJour(-1); };
     $('lendemain').onclick = function () { changerJour(1); };
 
