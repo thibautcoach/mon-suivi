@@ -33,6 +33,9 @@
     .supprimer { background: #fbe9e7; color: #a3261b; }
     [hidden] { display: none !important; }
     #alerte { background: #fbe9e7; color: #a3261b; }
+    #recherche { border-bottom: 1px solid #c5cdc8; }
+    #chercher { width: 100%; margin-top: 8px; }
+    #resultats { max-height: 40vh; overflow-y: auto; }
   </style>
 </head>
 <body>
@@ -72,6 +75,15 @@
   <dialog id="fenetre">
     <form id="formulaire" novalidate>
       <h2 id="titre"></h2>
+      <div id="recherche" hidden>
+        <label>Chercher un produit
+          <input id="mots" type="search" enterkeyhint="search" autocomplete="off" placeholder="ex. yaourt nature danone">
+        </label>
+        <button type="button" id="chercher">Chercher</button>
+        <p class="vide" id="etatRecherche" role="status"></p>
+        <ul id="resultats"></ul>
+        <p class="vide">Données : Open Food Facts. Pas trouvé ? Remplis les cases à la main.</p>
+      </div>
       <div id="champs"></div>
       <p class="erreur" id="erreur" role="alert"></p>
       <div class="actions">
@@ -251,6 +263,8 @@
         label.append(input);
         return label;
       }));
+      $('recherche').hidden = true;
+      viderRecherche();
       auMomentDeValider = valider;
       auMomentDeSupprimer = supprimer;
       $('supprimer').hidden = !supprimer;
@@ -284,7 +298,80 @@
         donnees.aliments = donnees.aliments.filter(function (a) { return a.id !== ancien.id; });
         donnees.supprimes.push(ancien.id);
       });
+      $('recherche').hidden = !!ancien; // la recherche sert seulement à ajouter
     }
+
+    // --- La recherche dans Open Food Facts ---
+    let numeroRecherche = 0; // pour ignorer une réponse arrivée trop tard
+
+    function viderRecherche() {
+      numeroRecherche++;
+      $('mots').value = '';
+      $('etatRecherche').textContent = '';
+      $('resultats').replaceChildren();
+      $('chercher').disabled = false;
+    }
+
+    function remplir(nom, valeur) { $('champs').querySelector('[name=' + nom + ']').value = valeur; }
+
+    async function chercher() {
+      // La base refuse certains signes : on les remplace par des espaces
+      const mots = $('mots').value.toLowerCase().replace(/[+\-&|!(){}\[\]^"~*?:\\\/<>=]/g, ' ').trim();
+      if (!mots || $('chercher').disabled) return;
+      const numero = ++numeroRecherche;
+      $('chercher').disabled = true;
+      $('resultats').replaceChildren();
+      $('etatRecherche').textContent = 'Recherche en cours…';
+      const arret = new AbortController();
+      const minuteur = setTimeout(function () { arret.abort(); }, 15000);
+      let message;
+      try {
+        const reponse = await fetch('https://search.openfoodfacts.org/search?langs=fr&page_size=40&fields=product_name,product_name_fr,brands,nutriments&q=' + encodeURIComponent(mots), { signal: arret.signal });
+        if (!reponse.ok) throw new Error(reponse.status);
+        const produits = (await reponse.json()).hits;
+        if (numero !== numeroRecherche) return;
+        const dejaVus = new Set();
+        const lignes = [];
+        produits.forEach(function (p) {
+          const nom = String(p.product_name_fr || p.product_name || '').trim();
+          const kcal = Math.round(p.nutriments ? p.nutriments['energy-kcal_100g'] : NaN);
+          if (!nom || !(kcal >= 0 && kcal <= 900) || lignes.length >= 15) return; // sans calories : inutile
+          const marque = String([].concat(p.brands || [])[0] || '').replace(/^[a-z]{2}:/, '').split(',')[0].trim();
+          const cle = (nom + '|' + marque + '|' + kcal).toLowerCase();
+          if (dejaVus.has(cle)) return;
+          dejaVus.add(cle);
+          const bouton = element('button');
+          bouton.type = 'button';
+          const gauche = element('span', nom);
+          if (marque) gauche.append(element('small', marque));
+          bouton.append(gauche, element('span', kcal + ' kcal/100 g'));
+          bouton.onclick = function () {
+            remplir('nom', marque ? nom + ' (' + marque + ')' : nom);
+            remplir('kcal100', kcal);
+            $('resultats').replaceChildren();
+            $('etatRecherche').textContent = "Choisi. Vérifie avec l'emballage, puis entre les grammes.";
+            $('champs').querySelector('[name=grammes]').focus();
+          };
+          const li = element('li');
+          li.append(bouton);
+          lignes.push(li);
+        });
+        $('resultats').replaceChildren.apply($('resultats'), lignes);
+        message = lignes.length ? 'Touche le bon produit.' : 'Rien trouvé. Essaie avec la marque, ou remplis à la main.';
+      } catch (e) {
+        message = 'La recherche ne répond pas. Vérifie internet, ou remplis à la main.';
+      } finally {
+        clearTimeout(minuteur);
+      }
+      if (numero !== numeroRecherche) return;
+      $('etatRecherche').textContent = message;
+      $('chercher').disabled = false;
+    }
+
+    $('chercher').onclick = chercher;
+    $('mots').onkeydown = function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); chercher(); } // sans enregistrer la saisie
+    };
 
     $('noter').onclick = function () {
       const jourChoisi = jour;
