@@ -29,7 +29,14 @@
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--trait); }
   li:first-child { border-top: 0; }
-  li span:last-child { margin-left: auto; text-align: right; white-space: nowrap; }
+  li > span:last-child:not(:first-child) { margin-left: auto; text-align: right; white-space: nowrap; }
+  .jour { display: flex; justify-content: center; align-items: center; gap: 14px; margin-bottom: 8px; }
+  .jour button:disabled { opacity: .35; cursor: default; }
+  .macros svg { max-width: 190px; margin: 0 auto 8px; }
+  #anneau text.gros { font-size: 22px; }
+  .pastille { width: 12px; height: 12px; border-radius: 3px; margin-top: 5px; flex: none; }
+  #repas li.titre { font-weight: 600; justify-content: space-between; }
+  #repas li.aliment { border-top: 0; padding: 2px 0 6px; }
   details { margin-top: 8px; color: var(--doux); }
   table { border-collapse: collapse; margin-top: 6px; }
   td, th { padding: 2px 14px 2px 0; text-align: left; font-variant-numeric: tabular-nums; }
@@ -89,16 +96,26 @@
         <details id="detailPoids"><summary>Voir en tableau</summary><table id="tablePoids"></table></details>
       </section>
     </div>
-    <div class="deux">
-      <section>
-        <h2>À regarder (7 derniers jours)</h2>
-        <ul id="alertes"></ul>
-      </section>
-      <section>
-        <h2>Aujourd'hui</h2>
+    <section>
+      <h2>À regarder (7 derniers jours)</h2>
+      <ul id="alertes"></ul>
+    </section>
+    <section>
+      <h2>Ce qu'il a mangé</h2>
+      <div class="jour">
+        <button type="button" id="avant" aria-label="Jour précédent">◀</button>
+        <b id="jourChoisi"></b>
+        <button type="button" id="apres" aria-label="Jour suivant">▶</button>
+      </div>
+      <div class="deux">
         <ul id="repas"></ul>
-      </section>
-    </div>
+        <div class="macros">
+          <svg id="anneau" viewBox="0 0 200 200" role="img" aria-label="Part des protéines, glucides et lipides"></svg>
+          <ul id="legende"></ul>
+          <p class="doux" id="noteMacros"></p>
+        </div>
+      </div>
+    </section>
     <p class="doux">Repères provisoires, à confirmer avec un médecin ou un diététicien : journée très basse sous 1 200 kcal, perte trop rapide au-delà de 1 kg par semaine.</p>
   </div>
 </main>
@@ -118,6 +135,10 @@
   let reglage = null;
   try { reglage = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* à saisir de nouveau */ }
   let personnes = [];
+  let jourVu = null;   // jour affiché dans « Ce qu'il a mangé » ; null = le plus récent noté
+  let aliments = [];
+  // nom, colonne dans la feuille, kcal par gramme, couleur
+  const MACROS = [['Protéines', 7, 4, '#338ced'], ['Glucides', 8, 4, '#e76624'], ['Lipides', 9, 9, '#00a888']];
 
   const nombre = function (n) { return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }); };
   const cle = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -193,8 +214,12 @@
 
   function afficher() {
     const p = personnes[$('personne').selectedIndex] || { aliments: [], poids: [] };
-    // Colonnes de la feuille : identifiant, jour, repas, nom, grammes, kcal pour 100 g, calories
-    const aliments = p.aliments.map(function (l) { return { jour: String(l[1]), repas: l[2], nom: String(l[3]), grammes: Number(l[4]) || 0, kcal: Number(l[6]) || 0 }; });
+    // Colonnes de la feuille : identifiant, jour, repas, nom, grammes, kcal pour 100 g, calories, protéines, glucides, lipides
+    aliments = p.aliments.map(function (l) {
+      // Case vide = détail inconnu, à ne pas confondre avec 0
+      const macros = MACROS.map(function (m) { const v = l[m[1]]; return v === '' || v === undefined || v === null ? null : Number(v); });
+      return { jour: String(l[1]), repas: l[2], nom: String(l[3]), grammes: Number(l[4]) || 0, kcal: Number(l[6]) || 0, macros: macros };
+    });
     const poids = p.poids.map(function (l) { return { jour: String(l[0]), kg: Number(l[1]) }; })
       .filter(function (x) { return x.kg > 0; })
       .sort(function (a, b) { return a.jour.localeCompare(b.jour); });
@@ -238,15 +263,77 @@
     dessinerBarres(semaine, total, aujourdhui);
     dessinerPoids(poids.slice(-12));
 
-    $('repas').replaceChildren.apply($('repas'), REPAS.map(function (r) {
-      const liste = aliments.filter(function (a) { return a.jour === aujourdhui && a.repas === r[0]; });
-      const li = element('li');
-      const gauche = element('span');
-      gauche.append(element(liste.length ? 'b' : 'span', r[1], liste.length ? '' : 'doux'));
-      if (liste.length) gauche.append(element('br'), element('span', liste.map(function (a) { return a.nom + ' (' + nombre(a.grammes) + ' g)'; }).join(', '), 'doux'));
-      li.append(gauche, element('span', liste.length ? nombre(liste.reduce(function (s, a) { return s + a.kcal; }, 0)) + ' kcal' : 'pas encore noté', liste.length ? '' : 'doux'));
+    manger();
+  }
+
+  // La liste des aliments d'un jour et le diagramme des 3 macronutriments
+  function manger() {
+    const aujourdhui = cle(new Date());
+    const jours = aliments.map(function (a) { return a.jour; }).concat(aujourdhui)
+      .filter(function (j, i, l) { return l.indexOf(j) === i && j <= aujourdhui; }).sort();
+    const notes = aliments.map(function (a) { return a.jour; }).filter(function (j) { return j <= aujourdhui; }).sort();
+    const jour = jours.indexOf(jourVu) >= 0 ? jourVu : notes[notes.length - 1] || aujourdhui;
+    const rang = jours.indexOf(jour);
+    $('avant').disabled = rang <= 0;
+    $('apres').disabled = rang >= jours.length - 1;
+    $('avant').onclick = function () { jourVu = jours[rang - 1]; manger(); };
+    $('apres').onclick = function () { jourVu = jours[rang + 1]; manger(); };
+    const duJour = aliments.filter(function (a) { return a.jour === jour; });
+    const somme = function (l) { return l.reduce(function (s, a) { return s + a.kcal; }, 0); };
+    $('jourChoisi').textContent = (jour === aujourdhui ? 'Aujourd\'hui' : date(jour).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })) + ' · ' + nombre(somme(duJour)) + ' kcal';
+
+    const lignes = [];
+    REPAS.forEach(function (r) {
+      const liste = duJour.filter(function (a) { return a.repas === r[0]; });
+      const titre = element('li', undefined, 'titre');
+      titre.append(element('span', r[1], liste.length ? '' : 'doux'), element('span', liste.length ? nombre(somme(liste)) + ' kcal' : 'rien noté', liste.length ? '' : 'doux'));
+      lignes.push(titre);
+      liste.forEach(function (a) {
+        const li = element('li', undefined, 'aliment'), gauche = element('span');
+        const detail = a.macros.every(function (v) { return v !== null; }) ?
+          MACROS.map(function (m, i) { return m[0].charAt(0) + ' ' + nombre(a.macros[i]) + ' g'; }).join(' · ') : 'détail inconnu';
+        gauche.append(element('span', a.nom + ' (' + nombre(a.grammes) + ' g)'), element('br'), element('span', detail, 'doux'));
+        li.append(gauche, element('span', nombre(a.kcal) + ' kcal', 'doux'));
+        lignes.push(li);
+      });
+    });
+    $('repas').replaceChildren.apply($('repas'), lignes);
+    dessinerAnneau(duJour);
+  }
+
+  function dessinerAnneau(duJour) {
+    const connus = duJour.filter(function (a) { return a.macros.every(function (v) { return v !== null; }); });
+    const grammes = MACROS.map(function (m, i) { return connus.reduce(function (s, a) { return s + a.macros[i]; }, 0); });
+    const kcal = grammes.map(function (g, i) { return g * MACROS[i][2]; });
+    const total = kcal[0] + kcal[1] + kcal[2];
+    const svg = $('anneau');
+    svg.replaceChildren();
+    svg.toggleAttribute('hidden', !total);
+    const tour = 2 * Math.PI * 70;
+    let depart = 0;
+    if (total) MACROS.forEach(function (m, i) {
+      const long = kcal[i] / total * tour;
+      if (long <= 0) return;
+      // 2 px de vide entre deux couleurs
+      const arc = trace(svg, 'circle', { cx: 100, cy: 100, r: 70, fill: 'none', stroke: m[3], 'stroke-width': 28,
+        'stroke-dasharray': Math.max(long - 2, 1) + ' ' + tour, 'stroke-dashoffset': -depart, transform: 'rotate(-90 100 100)' });
+      trace(arc, 'title', {}, m[0] + ' : ' + nombre(grammes[i]) + ' g');
+      depart += long;
+    });
+    if (total) {
+      trace(svg, 'text', { x: 100, y: 100, 'text-anchor': 'middle', 'class': 'fort gros' }, nombre(Math.round(total)));
+      trace(svg, 'text', { x: 100, y: 118, 'text-anchor': 'middle' }, 'kcal détaillées');
+    }
+    $('legende').replaceChildren.apply($('legende'), !total ? [] : MACROS.map(function (m, i) {
+      const li = element('li'), pastille = element('span', '', 'pastille');
+      pastille.style.background = m[3];
+      li.append(pastille, element('span', m[0]), element('span', nombre(Math.round(grammes[i])) + ' g · ' + Math.round(kcal[i] / total * 100) + ' %'));
       return li;
     }));
+    const inconnus = duJour.length - connus.length;
+    $('noteMacros').textContent = !duJour.length ? 'Rien de noté ce jour-là.' :
+      !total ? 'Le détail protéines, glucides, lipides n\'est pas connu pour ces aliments.' :
+      inconnus ? inconnus + (inconnus > 1 ? ' aliments sans détail : ils ne sont pas dans le diagramme.' : ' aliment sans détail : il n\'est pas dans le diagramme.') : '';
   }
 
   // Le voyant et la liste « À regarder ». Aujourd'hui n'est pas jugé : la journée n'est pas finie.
@@ -360,7 +447,7 @@
     charger();
   };
   $('actualiser').onclick = charger;
-  $('personne').onchange = afficher;
+  $('personne').onchange = function () { jourVu = null; afficher(); };
   $('oublier').onclick = function () {
     localStorage.removeItem(CLE);
     reglage = null;
