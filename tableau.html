@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tableau de suivi</title>
+<style>
+  :root { color-scheme: dark; --fond: #0b0a0d; --carte: #16131a; --trait: #33232b; --texte: #f1ecec; --doux: #b0a6ab; --serie: #ff4350; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  h1 { font-size: 1.35rem; margin: 0; color: #fff; text-shadow: 0 0 14px #c3121f; border-bottom: 3px solid #c3121f; padding-bottom: 4px; display: inline-block; }
+  h2 { font-size: .95rem; margin: -14px -16px 10px; padding: 8px 16px; background: #a80f1b; color: #fff; border-radius: 11px 11px 0 0; }
+  .doux { color: var(--doux); }
+  section, .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; }
+  .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .valeur { font-size: 1.7rem; font-weight: 600; display: block; }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .tuiles { grid-template-columns: 1fr 1fr; } .deux { grid-template-columns: 1fr; } }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--doux); font-size: 12px; }
+  svg text.fort { fill: var(--texte); font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--trait); }
+  li:first-child { border-top: 0; }
+  li span:last-child { margin-left: auto; text-align: right; white-space: nowrap; }
+  details { margin-top: 8px; color: var(--doux); }
+  table { border-collapse: collapse; margin-top: 6px; }
+  td, th { padding: 2px 14px 2px 0; text-align: left; font-variant-numeric: tabular-nums; }
+  input, select { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; border-radius: 10px; border: 1px solid #57424c; background: var(--fond); color: var(--texte); }
+  select { width: auto; display: inline-block; }
+  label { display: block; margin-bottom: 12px; }
+  button { border: 0; border-radius: 10px; padding: 9px 14px; font: inherit; background: #2a1e25; color: #f6dede; cursor: pointer; }
+  .principal { background: #c3121f; color: #fff; }
+  #message:empty { display: none; }
+  #message { color: #ff9a9f; margin: 0; }
+  #connexion { max-width: 520px; width: 100%; margin: 0 auto; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Tableau de suivi</h1><br><span class="doux" id="etat" role="status"></span></div>
+    <div id="boutons" hidden>
+      <select id="personne" aria-label="Personne suivie" hidden></select>
+      <button type="button" id="actualiser">Actualiser</button>
+      <button type="button" id="oublier">Se déconnecter</button>
+    </div>
+  </header>
+  <p id="message" role="alert"></p>
+
+  <section id="connexion" hidden>
+    <h2>Relier le tableau à ta feuille</h2>
+    <form id="formulaire" novalidate>
+      <label>Adresse de la feuille (finit par /exec)<input id="adresse" autocomplete="off"></label>
+      <label>Ton code du tableau (pas celui de ton frère)<input id="code" type="password" autocomplete="off"></label>
+      <p class="doux">À faire une seule fois, sur ton ordinateur à toi : ils restent enregistrés dans ce navigateur.</p>
+      <button type="submit" class="principal">Voir mon tableau</button>
+    </form>
+  </section>
+
+  <div id="tableau" hidden>
+    <div class="tuiles">
+      <div class="carte"><span class="doux">Aujourd'hui</span><span class="valeur" id="vJour"></span><span class="doux">journée en cours</span></div>
+      <div class="carte"><span class="doux">Moyenne par jour</span><span class="valeur" id="vMoyenne"></span><span class="doux" id="sMoyenne"></span></div>
+      <div class="carte"><span class="doux">Dernier poids</span><span class="valeur" id="vPoids"></span><span class="doux" id="sPoids"></span></div>
+      <div class="carte"><span class="doux">Jours notés</span><span class="valeur" id="vNotes"></span><span class="doux">hors aujourd'hui</span></div>
+    </div>
+    <div class="deux">
+      <section>
+        <h2>Calories par jour (7 jours)</h2>
+        <svg id="barres" viewBox="0 0 480 220" role="img" aria-label="Calories par jour sur 7 jours"></svg>
+        <details><summary>Voir en tableau</summary><table id="tableKcal"></table></details>
+      </section>
+      <section>
+        <h2>Poids (kg)</h2>
+        <svg id="courbe" viewBox="0 0 480 220" role="img" aria-label="Poids"></svg>
+        <p class="doux" id="pasDePoids">Aucun poids noté pour l'instant.</p>
+        <details id="detailPoids"><summary>Voir en tableau</summary><table id="tablePoids"></table></details>
+      </section>
+    </div>
+    <section>
+      <h2>Aujourd'hui</h2>
+      <ul id="repas"></ul>
+    </section>
+  </div>
+</main>
+<script>
+  'use strict';
+  const $ = function (id) { return document.getElementById(id); };
+  const CLE = 'suivi-tableau';
+  const NS = 'http://www.w3.org/2000/svg';
+  const REPAS = [['petitDejeuner', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner'], ['diner', 'Dîner'], ['collation', 'Collation']];
+  const ADRESSE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+  let reglage = null;
+  try { reglage = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* à saisir de nouveau */ }
+  let personnes = [];
+
+  const nombre = function (n) { return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }); };
+  const cle = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const date = function (jour) { const p = jour.split('-'); return new Date(p[0], p[1] - 1, p[2], 12); };
+  const court = function (jour) { return jour.slice(8, 10) + '/' + jour.slice(5, 7); };
+
+  function element(nom, texte, classe) {
+    const e = document.createElement(nom);
+    if (texte !== undefined) e.textContent = texte;
+    if (classe) e.className = classe;
+    return e;
+  }
+  function trace(parent, nom, attributs, texte) {
+    const e = document.createElementNS(NS, nom);
+    for (const k in attributs) e.setAttribute(k, attributs[k]);
+    if (texte !== undefined) e.textContent = texte;
+    parent.appendChild(e);
+    return e;
+  }
+  function remplirTable(id, titre, lignes) {
+    $(id).replaceChildren();
+    [['Date', titre]].concat(lignes).forEach(function (l, i) {
+      const tr = $(id).insertRow();
+      l.forEach(function (v) { tr.appendChild(element(i ? 'td' : 'th', v)); });
+    });
+  }
+
+  function montrerConnexion() {
+    $('connexion').hidden = false;
+    $('tableau').hidden = true;
+    $('boutons').hidden = true;
+    $('etat').textContent = '';
+    if (reglage) $('adresse').value = reglage.adresse;
+  }
+
+  async function charger() {
+    $('etat').textContent = 'Lecture de la feuille…';
+    $('message').textContent = '';
+    const arret = new AbortController();
+    const minuteur = setTimeout(function () { arret.abort(); }, 30000);
+    try {
+      const reponse = await fetch(reglage.adresse, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ lire: reglage.code }),
+        signal: arret.signal
+      });
+      const recu = await reponse.json();
+      if (!recu.ok) {
+        montrerConnexion();
+        $('message').textContent = recu.erreur === 'code' ? "Ce code n'est pas accepté. Vérifie que c'est bien celui de la ligne 10." : 'La feuille a répondu par une erreur : ' + recu.erreur;
+        return;
+      }
+      localStorage.setItem(CLE, JSON.stringify(reglage));
+      personnes = recu.personnes;
+      $('connexion').hidden = true;
+      $('tableau').hidden = false;
+      $('boutons').hidden = false;
+      const choisie = $('personne').selectedIndex;
+      $('personne').replaceChildren.apply($('personne'), personnes.map(function (p) { return element('option', p.prenom || 'Mon frère'); }));
+      $('personne').selectedIndex = choisie > 0 && choisie < personnes.length ? choisie : 0;
+      $('personne').hidden = personnes.length < 2;
+      afficher();
+      $('etat').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      $('etat').textContent = '';
+      $('message').textContent = "La feuille n'a pas répondu. Vérifie internet et l'adresse, puis réessaie.";
+      if ($('tableau').hidden) montrerConnexion();
+    } finally {
+      clearTimeout(minuteur);
+    }
+  }
+
+  function afficher() {
+    const p = personnes[$('personne').selectedIndex] || { aliments: [], poids: [] };
+    // Colonnes de la feuille : identifiant, jour, repas, nom, grammes, kcal pour 100 g, calories
+    const aliments = p.aliments.map(function (l) { return { jour: String(l[1]), repas: l[2], nom: String(l[3]), grammes: Number(l[4]) || 0, kcal: Number(l[6]) || 0 }; });
+    const poids = p.poids.map(function (l) { return { jour: String(l[0]), kg: Number(l[1]) }; })
+      .filter(function (x) { return x.kg > 0; })
+      .sort(function (a, b) { return a.jour.localeCompare(b.jour); });
+    const total = {};
+    aliments.forEach(function (a) { total[a.jour] = (total[a.jour] || 0) + a.kcal; });
+
+    const aujourdhui = cle(new Date());
+    const debut = Object.keys(total).sort()[0];
+    const semaine = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
+      semaine.push(cle(d));
+    }
+    // Les jours d'avant la toute première saisie ne comptent pas comme des oublis
+    const finis = semaine.filter(function (j) { return j < aujourdhui && debut && j >= debut; });
+    const notes = finis.filter(function (j) { return j in total; });
+
+    $('vJour').textContent = nombre(total[aujourdhui] || 0) + ' kcal';
+    $('vMoyenne').textContent = notes.length ? nombre(Math.round(notes.reduce(function (s, j) { return s + total[j]; }, 0) / notes.length)) + ' kcal' : '—';
+    $('sMoyenne').textContent = notes.length ? 'sur ' + notes.length + ' jour' + (notes.length > 1 ? 's notés' : ' noté') : 'pas encore de journée finie';
+    $('vNotes').textContent = finis.length ? notes.length + ' sur ' + finis.length : '—';
+
+    const dernier = poids[poids.length - 1];
+    $('vPoids').textContent = dernier ? nombre(dernier.kg) + ' kg' : '—';
+    let ecart = dernier ? 'le ' + court(dernier.jour) : 'aucun poids noté';
+    if (dernier) {
+      // On compare avec la dernière pesée faite au moins 7 jours plus tôt
+      const avant = poids.filter(function (x) { return date(dernier.jour) - date(x.jour) >= 6.5 * 86400000; }).pop();
+      if (avant) {
+        const d = Math.round((dernier.kg - avant.kg) * 10) / 10;
+        ecart = (d > 0 ? '↑ ' : d < 0 ? '↓ ' : '= ') + nombre(Math.abs(d)) + ' kg depuis le ' + court(avant.jour);
+      }
+    }
+    $('sPoids').textContent = ecart;
+
+    dessinerBarres(semaine, total, aujourdhui);
+    dessinerPoids(poids.slice(-12));
+
+    $('repas').replaceChildren.apply($('repas'), REPAS.map(function (r) {
+      const liste = aliments.filter(function (a) { return a.jour === aujourdhui && a.repas === r[0]; });
+      const li = element('li');
+      const gauche = element('span');
+      gauche.append(element(liste.length ? 'b' : 'span', r[1], liste.length ? '' : 'doux'));
+      if (liste.length) gauche.append(element('br'), element('span', liste.map(function (a) { return a.nom + ' (' + nombre(a.grammes) + ' g)'; }).join(', '), 'doux'));
+      li.append(gauche, element('span', liste.length ? nombre(liste.reduce(function (s, a) { return s + a.kcal; }, 0)) + ' kcal' : 'pas encore noté', liste.length ? '' : 'doux'));
+      return li;
+    }));
+  }
+
+  function dessinerBarres(semaine, total, aujourdhui) {
+    const svg = $('barres');
+    svg.replaceChildren();
+    const bas = 190, haut = Math.max.apply(null, [2500].concat(semaine.map(function (j) { return total[j] || 0; })));
+    trace(svg, 'line', { x1: 0, x2: 480, y1: bas, y2: bas, stroke: 'var(--trait)' });
+    semaine.forEach(function (j, i) {
+      const x = 20 + i * 66, v = total[j] || 0;
+      const nom = date(j).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
+      trace(svg, 'text', { x: x + 14, y: 208, 'text-anchor': 'middle' }, nom);
+      if (!v) { trace(svg, 'text', { x: x + 14, y: bas - 8, 'text-anchor': 'middle' }, '–'); return; }
+      const y = bas - Math.max(4, v / haut * 165);
+      const barre = trace(svg, 'path', { d: 'M' + x + ' ' + bas + 'V' + (y + 4) + 'q0-4 4-4h20q4 0 4 4V' + bas + 'z', fill: 'var(--serie)', opacity: j === aujourdhui ? .45 : 1 });
+      trace(barre, 'title', {}, nom + ' ' + court(j) + ' : ' + nombre(v) + ' kcal' + (j === aujourdhui ? ' (en cours)' : ''));
+      trace(svg, 'text', { x: x + 14, y: y - 6, 'text-anchor': 'middle', 'class': 'fort' }, nombre(v));
+    });
+    remplirTable('tableKcal', 'kcal', semaine.map(function (j) { return [court(j), total[j] ? nombre(total[j]) : 'rien noté']; }));
+  }
+
+  function dessinerPoids(poids) {
+    const svg = $('courbe');
+    svg.replaceChildren();
+    // SVG n'a pas de propriété "hidden" : on passe par l'attribut
+    svg.toggleAttribute('hidden', !poids.length);
+    $('pasDePoids').hidden = poids.length > 0;
+    $('detailPoids').hidden = !poids.length;
+    if (!poids.length) return;
+    const kilos = poids.map(function (x) { return x.kg; });
+    // Au moins 2 kg de haut, pour qu'un petit écart ne ressemble pas à une chute
+    const milieu = (Math.min.apply(null, kilos) + Math.max.apply(null, kilos)) / 2;
+    const marge = Math.max(1, (Math.max.apply(null, kilos) - Math.min.apply(null, kilos)) / 2 + .3);
+    const min = milieu - marge, max = milieu + marge;
+    const debut = date(poids[0].jour), duree = date(poids[poids.length - 1].jour) - debut;
+    const px = function (x) { return duree ? 40 + (date(x.jour) - debut) / duree * 410 : 245; };
+    const py = function (v) { return 180 - (v - min) / (max - min) * 150; };
+    for (let v = Math.ceil(min); v <= max; v += Math.max(1, Math.ceil((max - min) / 5))) {
+      trace(svg, 'line', { x1: 28, x2: 480, y1: py(v), y2: py(v), stroke: 'var(--trait)' });
+      trace(svg, 'text', { x: 0, y: py(v) + 4 }, v);
+    }
+    trace(svg, 'polyline', { points: poids.map(function (x) { return px(x) + ',' + py(x.kg); }).join(' '), fill: 'none', stroke: 'var(--serie)', 'stroke-width': 2 });
+    poids.forEach(function (x, i) {
+      const rond = trace(svg, 'circle', { cx: px(x), cy: py(x.kg), r: 5, fill: 'var(--serie)', stroke: 'var(--carte)', 'stroke-width': 2 });
+      trace(rond, 'title', {}, court(x.jour) + ' : ' + nombre(x.kg) + ' kg');
+      if (i === 0 || i === poids.length - 1) {
+        trace(svg, 'text', { x: px(x), y: py(x.kg) - 10, 'text-anchor': 'middle', 'class': 'fort' }, nombre(x.kg));
+        trace(svg, 'text', { x: px(x), y: 208, 'text-anchor': 'middle' }, court(x.jour));
+      }
+    });
+    remplirTable('tablePoids', 'kg', poids.map(function (x) { return [court(x.jour), nombre(x.kg)]; }));
+  }
+
+  $('formulaire').onsubmit = function (e) {
+    e.preventDefault();
+    const adresse = $('adresse').value.trim(), code = $('code').value.trim();
+    if (!ADRESSE.test(adresse)) { $('message').textContent = "L'adresse doit commencer par https://script.google.com/macros/s/ et finir par /exec."; return; }
+    if (code.length < 12) { $('message').textContent = 'Le code du tableau fait au moins 12 caractères.'; return; }
+    reglage = { adresse: adresse, code: code };
+    charger();
+  };
+  $('actualiser').onclick = charger;
+  $('personne').onchange = afficher;
+  $('oublier').onclick = function () {
+    localStorage.removeItem(CLE);
+    reglage = null;
+    personnes = [];
+    $('code').value = '';
+    montrerConnexion();
+  };
+  // En revenant sur l'onglet, on relit la feuille
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && reglage && !$('tableau').hidden) charger();
+  });
+
+  // Le raccourci peut préremplir l'adresse (jamais le code)
+  const propose = location.hash.match(/^#adresse=(.+)$/);
+  if (propose) history.replaceState(null, '', location.pathname);
+  if (reglage) charger();
+  else {
+    montrerConnexion();
+    if (propose && ADRESSE.test(propose[1])) $('adresse').value = propose[1];
+  }
+</script>
+</body>
+</html>
