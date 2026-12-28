@@ -17,6 +17,9 @@
   .doux { color: var(--doux); }
   section, .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; }
   .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .objectif { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .objectif label { margin: 0; }
+  .objectif input { width: 110px; margin: 0; padding: 8px 10px; }
   .voyant { display: flex; gap: 14px; align-items: center; border-left: 8px solid var(--trait); }
   .voyant b { font-size: 1.3rem; display: block; }
   .rond { font-size: 1.8rem; }
@@ -73,6 +76,12 @@
   </section>
 
   <div id="tableau" hidden>
+    <form class="objectif" id="formObjectif" novalidate>
+      <label for="objectif">Son objectif de calories par jour</label>
+      <input id="objectif" inputmode="numeric" autocomplete="off" placeholder="à définir">
+      <button type="submit">Enregistrer</button>
+      <span class="doux" id="infoObjectif" role="status"></span>
+    </form>
     <section class="voyant" id="voyant">
       <span class="rond" id="rond" aria-hidden="true"></span>
       <div><b id="vTitre"></b><span id="vRaison"></span></div>
@@ -116,7 +125,7 @@
         </div>
       </div>
     </section>
-    <p class="doux">Repères provisoires, à confirmer avec un médecin ou un diététicien : journée très basse sous 1 200 kcal, perte trop rapide au-delà de 1 kg par semaine.</p>
+    <p class="doux">Repères provisoires, à confirmer avec un médecin ou un diététicien : journée très basse sous 1 200 kcal, écart toléré de 150 kcal autour de l'objectif, perte trop rapide au-delà de 1 kg par semaine.</p>
   </div>
 </main>
 <script>
@@ -127,6 +136,8 @@
   const REPAS = [['petitDejeuner', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner'], ['diner', 'Dîner'], ['collation', 'Collation']];
   // Repères provisoires, à confirmer avec un professionnel (mêmes valeurs que la consigne de l'agent)
   const TRES_BAS = 1200;        // kcal sur une journée
+  const ECART = 150;            // kcal d'écart toléré autour de l'objectif, sur une journée
+  const CLE_OBJECTIFS = 'suivi-tableau-objectifs'; // un objectif par personne, gardé sur cet ordinateur
   const PERTE_MAX = 1;          // kg d'une semaine à la suivante
   const SAISIE_GRAMMES = 1500;  // un seul aliment
   const SAISIE_KCAL = 2000;     // un seul aliment
@@ -212,7 +223,15 @@
     }
   }
 
+  function lireObjectifs() {
+    try { return JSON.parse(localStorage.getItem(CLE_OBJECTIFS)) || {}; } catch (e) { return {}; }
+  }
+  const qui = function () { return (personnes[$('personne').selectedIndex] || {}).prenom || ''; };
+  const objectif = function () { return Number(lireObjectifs()[qui()]) || 0; };
+
   function afficher() {
+    $('objectif').value = objectif() || '';
+    $('infoObjectif').textContent = objectif() ? 'Alerte à plus de ' + ECART + ' kcal d\'écart sur une journée.' : 'Sans objectif, seules les journées très basses sont signalées.';
     const p = personnes[$('personne').selectedIndex] || { aliments: [], poids: [] };
     // Colonnes de la feuille : identifiant, jour, repas, nom, grammes, kcal pour 100 g, calories, protéines, glucides, lipides
     aliments = p.aliments.map(function (l) {
@@ -359,7 +378,13 @@
     for (let i = finis.length - 1; i >= 0 && !(finis[i] in total); i--) dAffilee++;
     finis.forEach(function (j) {
       if (!(j in total)) ajouter('⚠️', nomJour(j) + ' : rien noté', 'Oubli ? Lui demander.');
-      else if (bas.indexOf(j) >= 0) ajouter('⚠️', nomJour(j) + ' : ' + nombre(total[j]) + ' kcal', 'Très bas. A-t-il oublié de noter un repas ?');
+      else {
+        const ecart = objectif() ? Math.round(total[j] - objectif()) : 0;
+        const titre = nomJour(j) + ' : ' + nombre(total[j]) + ' kcal';
+        if (bas.indexOf(j) >= 0) ajouter('⚠️', titre, 'Très bas. A-t-il oublié de noter un repas ?');
+        else if (ecart < -ECART) ajouter('⚠️', titre, nombre(-ecart) + ' kcal sous l\'objectif. Repas oublié ?');
+        else if (ecart > ECART) ajouter('⚠️', titre, nombre(ecart) + ' kcal au-dessus de l\'objectif.');
+      }
     });
     douteuses.forEach(function (a) { ajouter('❓', nomJour(a.jour) + ' : ' + nombre(a.grammes) + ' g de ' + a.nom, 'Saisie douteuse (' + nombre(a.kcal) + ' kcal).'); });
 
@@ -391,7 +416,8 @@
   function dessinerBarres(semaine, total, aujourdhui) {
     const svg = $('barres');
     svg.replaceChildren();
-    const bas = 190, haut = Math.max.apply(null, [2500].concat(semaine.map(function (j) { return total[j] || 0; })));
+    const but = objectif();
+    const bas = 190, haut = Math.max.apply(null, [2500, but].concat(semaine.map(function (j) { return total[j] || 0; })));
     trace(svg, 'line', { x1: 0, x2: 480, y1: bas, y2: bas, stroke: 'var(--trait)' });
     semaine.forEach(function (j, i) {
       const x = 20 + i * 66, v = total[j] || 0;
@@ -403,6 +429,11 @@
       trace(barre, 'title', {}, nom + ' ' + court(j) + ' : ' + nombre(v) + ' kcal' + (j === aujourdhui ? ' (en cours)' : ''));
       trace(svg, 'text', { x: x + 14, y: y - 6, 'text-anchor': 'middle', 'class': 'fort' }, nombre(v));
     });
+    if (but) {
+      const y = bas - but / haut * 165;
+      trace(svg, 'line', { x1: 0, x2: 480, y1: y, y2: y, stroke: 'var(--doux)', 'stroke-dasharray': '4 4' });
+      trace(svg, 'text', { x: 478, y: 12, 'text-anchor': 'end' }, '- - - objectif : ' + nombre(but));
+    }
     remplirTable('tableKcal', 'kcal', semaine.map(function (j) { return [court(j), total[j] ? nombre(total[j]) : 'rien noté']; }));
   }
 
@@ -447,6 +478,15 @@
     charger();
   };
   $('actualiser').onclick = charger;
+  $('formObjectif').onsubmit = function (e) {
+    e.preventDefault();
+    const saisi = $('objectif').value.trim(), n = Number(saisi.replace(/\s/g, ''));
+    if (saisi && !(n >= 1200 && n <= 6000)) { $('infoObjectif').textContent = 'Écris un nombre entre 1 200 et 6 000, ou laisse vide.'; return; }
+    const tous = lireObjectifs();
+    if (saisi) tous[qui()] = n; else delete tous[qui()];
+    localStorage.setItem(CLE_OBJECTIFS, JSON.stringify(tous));
+    afficher();
+  };
   $('personne').onchange = function () { jourVu = null; afficher(); };
   $('oublier').onclick = function () {
     localStorage.removeItem(CLE);
