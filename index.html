@@ -274,7 +274,8 @@
             aliments: donnees.aliments.filter(function (a) { return a.jour <= aujourdhui; }),
             supprimes: donnees.supprimes,
             poids: donnees.poids,
-            poidsSupprimes: donnees.poidsSupprimes
+            poidsSupprimes: donnees.poidsSupprimes,
+            objectif: objectifEnvoye()
           }),
           signal: arret.signal
         });
@@ -291,6 +292,12 @@
       clearTimeout(minuteur);
       envoiEnCours = false;
       if (aRenvoyer) envoyer(); // une saisie a été faite pendant l'envoi
+    }
+
+    // L'objectif réglé, sinon le maintien calculé avec son profil (le profil reste sur le téléphone)
+    function objectifEnvoye() {
+      if (donnees.objectif) return donnees.objectif;
+      return donnees.profil ? Math.min(5000, Math.max(1200, maintien(donnees.profil))) : null;
     }
 
     function alerter(message) {
@@ -616,6 +623,7 @@
       donnees.objectif = Math.min(5000, Math.max(1200, maintien(donnees.profil)));
       enregistrer();
       afficher();
+      envoyer();
     };
 
     // --- La fenêtre de saisie ---
@@ -984,7 +992,7 @@
         localStorage.setItem(CLE_ENVOI, JSON.stringify(envoi));
       });
       $('champs').replaceChildren(
-        element('p', "Si tu acceptes, tes repas et ton poids (y compris ceux déjà notés) seront envoyés à la personne qui t'a donné ce lien."),
+        element('p', "Si tu acceptes, tes repas, ton poids (y compris ceux déjà notés) et ton objectif de calories seront envoyés à la personne qui t'a donné ce lien."),
         element('p', "N'accepte que si tu la connais et que tu es d'accord. Tu peux arrêter à tout moment : Envoi > Réglages, puis vide les deux cases."),
         element('p', 'Ouvre ce lien avec Chrome, puis installe l\'icône.', 'vide'));
       if (envoi && envoi.adresse !== recu.a) $('champs').append(element('p', "Attention : ce lien remplace ton envoi actuel.", 'erreur'));

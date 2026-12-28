@@ -77,8 +77,8 @@
 
   <div id="tableau" hidden>
     <form class="objectif" id="formObjectif" novalidate>
-      <label for="objectif">Son objectif de calories par jour</label>
-      <input id="objectif" inputmode="numeric" autocomplete="off" placeholder="à définir">
+      <label for="objectif">Changer son objectif de calories</label>
+      <input id="objectif" inputmode="numeric" autocomplete="off" placeholder="facultatif">
       <button type="submit">Enregistrer</button>
       <span class="doux" id="infoObjectif" role="status"></span>
     </form>
@@ -137,7 +137,6 @@
   // Repères provisoires, à confirmer avec un professionnel (mêmes valeurs que la consigne de l'agent)
   const TRES_BAS = 1200;        // kcal sur une journée
   const ECART = 150;            // kcal d'écart toléré autour de l'objectif, sur une journée
-  const CLE_OBJECTIFS = 'suivi-tableau-objectifs'; // un objectif par personne, gardé sur cet ordinateur
   const PERTE_MAX = 1;          // kg d'une semaine à la suivante
   const SAISIE_GRAMMES = 1500;  // un seul aliment
   const SAISIE_KCAL = 2000;     // un seul aliment
@@ -185,7 +184,9 @@
     if (reglage) $('adresse').value = reglage.adresse;
   }
 
-  async function charger() {
+  // « fixer » (facultatif) : l'objectif choisi par le coach, à ranger dans la feuille avant de relire
+  async function charger(fixer) {
+    fixer = fixer && fixer.prenom !== undefined ? fixer : undefined; // un clic sur un bouton n'en est pas un
     $('etat').textContent = 'Lecture de la feuille…';
     $('message').textContent = '';
     const arret = new AbortController();
@@ -194,7 +195,7 @@
       const reponse = await fetch(reglage.adresse, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ lire: reglage.code }),
+        body: JSON.stringify({ lire: reglage.code, fixer: fixer }),
         signal: arret.signal
       });
       const recu = await reponse.json();
@@ -213,6 +214,7 @@
       $('personne').selectedIndex = choisie > 0 && choisie < personnes.length ? choisie : 0;
       $('personne').hidden = personnes.length < 2;
       afficher();
+      if (fixer && !recu.fixe) $('message').textContent = "L'objectif n'a pas été enregistré : le programme de la feuille n'est pas à jour.";
       $('etat').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     } catch (e) {
       $('etat').textContent = '';
@@ -223,15 +225,16 @@
     }
   }
 
-  function lireObjectifs() {
-    try { return JSON.parse(localStorage.getItem(CLE_OBJECTIFS)) || {}; } catch (e) { return {}; }
-  }
-  const qui = function () { return (personnes[$('personne').selectedIndex] || {}).prenom || ''; };
-  const objectif = function () { return Number(lireObjectifs()[qui()]) || 0; };
+  const choisi = function () { return personnes[$('personne').selectedIndex] || {}; };
+  // Le chiffre du coach passe avant celui envoyé par l'appli
+  const objectif = function () { return choisi().objectifCoach || choisi().objectifAppli || 0; };
 
   function afficher() {
-    $('objectif').value = objectif() || '';
-    $('infoObjectif').textContent = objectif() ? 'Alerte à plus de ' + ECART + ' kcal d\'écart sur une journée.' : 'Sans objectif, seules les journées très basses sont signalées.';
+    const coach = choisi().objectifCoach, appli = choisi().objectifAppli;
+    $('objectif').value = coach || '';
+    $('infoObjectif').textContent = coach ? 'Objectif utilisé : ' + nombre(coach) + ' kcal, choisi par toi. Vide la case pour revenir à celui de son appli' + (appli ? ' (' + nombre(appli) + ').' : '.') :
+      appli ? 'Objectif utilisé : ' + nombre(appli) + ' kcal, envoyé par son appli.' :
+      'Son appli n\'a pas encore envoyé d\'objectif.';
     const p = personnes[$('personne').selectedIndex] || { aliments: [], poids: [] };
     // Colonnes de la feuille : identifiant, jour, repas, nom, grammes, kcal pour 100 g, calories, protéines, glucides, lipides
     aliments = p.aliments.map(function (l) {
@@ -482,10 +485,7 @@
     e.preventDefault();
     const saisi = $('objectif').value.trim(), n = Number(saisi.replace(/\s/g, ''));
     if (saisi && !(n >= 1200 && n <= 6000)) { $('infoObjectif').textContent = 'Écris un nombre entre 1 200 et 6 000, ou laisse vide.'; return; }
-    const tous = lireObjectifs();
-    if (saisi) tous[qui()] = n; else delete tous[qui()];
-    localStorage.setItem(CLE_OBJECTIFS, JSON.stringify(tous));
-    afficher();
+    charger({ prenom: choisi().prenom || '', kcal: saisi ? n : null });
   };
   $('personne').onchange = function () { jourVu = null; afficher(); };
   $('oublier').onclick = function () {
