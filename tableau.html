@@ -17,6 +17,9 @@
   .doux { color: var(--doux); }
   section, .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; }
   .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .voyant { display: flex; gap: 14px; align-items: center; border-left: 8px solid var(--trait); }
+  .voyant b { font-size: 1.3rem; display: block; }
+  .rond { font-size: 1.8rem; }
   .valeur { font-size: 1.7rem; font-weight: 600; display: block; }
   .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 720px) { .tuiles { grid-template-columns: 1fr 1fr; } .deux { grid-template-columns: 1fr; } }
@@ -63,6 +66,10 @@
   </section>
 
   <div id="tableau" hidden>
+    <section class="voyant" id="voyant">
+      <span class="rond" id="rond" aria-hidden="true"></span>
+      <div><b id="vTitre"></b><span id="vRaison"></span></div>
+    </section>
     <div class="tuiles">
       <div class="carte"><span class="doux">Aujourd'hui</span><span class="valeur" id="vJour"></span><span class="doux">journée en cours</span></div>
       <div class="carte"><span class="doux">Moyenne par jour</span><span class="valeur" id="vMoyenne"></span><span class="doux" id="sMoyenne"></span></div>
@@ -82,10 +89,17 @@
         <details id="detailPoids"><summary>Voir en tableau</summary><table id="tablePoids"></table></details>
       </section>
     </div>
-    <section>
-      <h2>Aujourd'hui</h2>
-      <ul id="repas"></ul>
-    </section>
+    <div class="deux">
+      <section>
+        <h2>À regarder (7 derniers jours)</h2>
+        <ul id="alertes"></ul>
+      </section>
+      <section>
+        <h2>Aujourd'hui</h2>
+        <ul id="repas"></ul>
+      </section>
+    </div>
+    <p class="doux">Repères provisoires, à confirmer avec un médecin ou un diététicien : journée très basse sous 1 200 kcal, perte trop rapide au-delà de 1 kg par semaine.</p>
   </div>
 </main>
 <script>
@@ -94,7 +108,12 @@
   const CLE = 'suivi-tableau';
   const NS = 'http://www.w3.org/2000/svg';
   const REPAS = [['petitDejeuner', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner'], ['diner', 'Dîner'], ['collation', 'Collation']];
-  const ADRESSE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  // Repères provisoires, à confirmer avec un professionnel (mêmes valeurs que la consigne de l'agent)
+  const TRES_BAS = 1200;        // kcal sur une journée
+  const PERTE_MAX = 1;          // kg d'une semaine à la suivante
+  const SAISIE_GRAMMES = 1500;  // un seul aliment
+  const SAISIE_KCAL = 2000;     // un seul aliment
+  const ADRESSE =/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 
   let reglage = null;
   try { reglage = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* à saisir de nouveau */ }
@@ -194,8 +213,13 @@
     const notes = finis.filter(function (j) { return j in total; });
 
     $('vJour').textContent = nombre(total[aujourdhui] || 0) + ' kcal';
-    $('vMoyenne').textContent = notes.length ? nombre(Math.round(notes.reduce(function (s, j) { return s + total[j]; }, 0) / notes.length)) + ' kcal' : '—';
-    $('sMoyenne').textContent = notes.length ? 'sur ' + notes.length + ' jour' + (notes.length > 1 ? 's notés' : ' noté') : 'pas encore de journée finie';
+    const douteuses = aliments.filter(function (a) { return semaine.indexOf(a.jour) >= 0 && (a.grammes > SAISIE_GRAMMES || a.kcal > SAISIE_KCAL); });
+    const bas = notes.filter(function (j) { return total[j] < TRES_BAS; });
+    // La moyenne écarte les journées très basses ou avec une saisie douteuse
+    const fiables = notes.filter(function (j) { return bas.indexOf(j) < 0 && !douteuses.some(function (a) { return a.jour === j; }); });
+    $('vMoyenne').textContent = fiables.length ? nombre(Math.round(fiables.reduce(function (s, j) { return s + total[j]; }, 0) / fiables.length)) + ' kcal' : '—';
+    $('sMoyenne').textContent = fiables.length ? 'sur ' + fiables.length + ' jour' + (fiables.length > 1 ? 's fiables' : ' fiable') : 'pas encore de journée fiable';
+    signaler(finis, total, bas, douteuses, poids, semaine);
     $('vNotes').textContent = finis.length ? notes.length + ' sur ' + finis.length : '—';
 
     const dernier = poids[poids.length - 1];
@@ -221,6 +245,58 @@
       gauche.append(element(liste.length ? 'b' : 'span', r[1], liste.length ? '' : 'doux'));
       if (liste.length) gauche.append(element('br'), element('span', liste.map(function (a) { return a.nom + ' (' + nombre(a.grammes) + ' g)'; }).join(', '), 'doux'));
       li.append(gauche, element('span', liste.length ? nombre(liste.reduce(function (s, a) { return s + a.kcal; }, 0)) + ' kcal' : 'pas encore noté', liste.length ? '' : 'doux'));
+      return li;
+    }));
+  }
+
+  // Le voyant et la liste « À regarder ». Aujourd'hui n'est pas jugé : la journée n'est pas finie.
+  function signaler(finis, total, bas, douteuses, poids, semaine) {
+    const nomJour = function (j) {
+      const n = date(j).toLocaleDateString('fr-FR', { weekday: 'long' });
+      return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + court(j);
+    };
+    const alertes = [];
+    const ajouter = function (signe, titre, detail) { alertes.push({ signe: signe, titre: titre, detail: detail }); };
+
+    // Perte de poids : moyenne des 7 derniers jours contre les 7 jours d'avant
+    const moyenne = function (deb, fin) {
+      const l = poids.filter(function (x) { const age = Math.round((date(semaine[6]) - date(x.jour)) / 86400000); return age >= deb && age <= fin; });
+      return l.length ? l.reduce(function (s, x) { return s + x.kg; }, 0) / l.length : null;
+    };
+    const recent = moyenne(0, 6), avant = moyenne(7, 13);
+    const perte = recent !== null && avant !== null ? Math.round((avant - recent) * 10) / 10 : 0;
+    const tropVite = perte > PERTE_MAX;
+    if (tropVite) ajouter('🔴', 'Perte rapide : ' + nombre(perte) + ' kg en une semaine', 'En parler avec lui, et avec un professionnel si ça continue.');
+
+    let dAffilee = 0;
+    for (let i = finis.length - 1; i >= 0 && !(finis[i] in total); i--) dAffilee++;
+    finis.forEach(function (j) {
+      if (!(j in total)) ajouter('⚠️', nomJour(j) + ' : rien noté', 'Oubli ? Lui demander.');
+      else if (bas.indexOf(j) >= 0) ajouter('⚠️', nomJour(j) + ' : ' + nombre(total[j]) + ' kcal', 'Très bas. A-t-il oublié de noter un repas ?');
+    });
+    douteuses.forEach(function (a) { ajouter('❓', nomJour(a.jour) + ' : ' + nombre(a.grammes) + ' g de ' + a.nom, 'Saisie douteuse (' + nombre(a.kcal) + ' kcal).'); });
+
+    const rouge = tropVite || bas.length >= 2 || dAffilee >= 3;
+    const orange = alertes.length > 0;
+    const couleur = rouge ? ['🔴', 'À voir avec lui', '#d03b3b'] :
+      orange ? ['🟠', 'À surveiller', '#fab219'] :
+      finis.length ? ['🟢', 'Tout va bien', '#0ca30c'] :
+      ['⚪', 'Pas encore assez d\'informations', 'var(--trait)'];
+    $('rond').textContent = couleur[0];
+    $('vTitre').textContent = couleur[1];
+    $('voyant').style.borderLeftColor = couleur[2];
+    $('vRaison').textContent = alertes.length ? alertes.length + (alertes.length > 1 ? ' points à regarder ci-dessous.' : ' point à regarder ci-dessous.') :
+      finis.length ? 'Rien à signaler sur les journées finies.' : 'Le voyant s\'allumera après la première journée complète.';
+
+    // Simple rappel : il ne change pas la couleur
+    if (!poids.some(function (x) { return semaine.indexOf(x.jour) >= 0; })) ajouter('ℹ️', 'Aucun poids cette semaine', 'Lui proposer de se peser un matin.');
+    if (!alertes.length) ajouter('✅', 'Rien à signaler', '');
+
+    $('alertes').replaceChildren.apply($('alertes'), alertes.map(function (a) {
+      const li = element('li'), texte = element('div');
+      texte.append(element('b', a.titre));
+      if (a.detail) texte.append(element('br'), element('span', a.detail, 'doux'));
+      li.append(element('span', a.signe), texte);
       return li;
     }));
   }
