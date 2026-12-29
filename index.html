@@ -6,186 +6,186 @@
   <title>Mon suivi</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icone-192.png">
-  <meta name="theme-color" content="#1f6f4a">
+  <meta name="theme-color" content="#0a0c0a">
   <style>
+    /* Habillage « citron » : sombre, vert vif pour ce qu'on touche et ce qui avance */
+    :root {
+      color-scheme: dark;
+      --fond: #0a0c0a; --carte: #161a15; --encre: #f3f6f3; --gris: #a3aca6; --trait: #2b302d;
+      --bouton: #252b24; --vert: #b8f23a; --sur-vert: #121c00; --ambre: #ffb84d; --alerte: #ffb4ab; --fond-alerte: #3a1b19;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, sans-serif; background: #f2f4f3; color: #1d2320; }
-    main { max-width: 440px; margin: 0 auto; padding: 16px; }
-    h1 { margin: 8px 0 0; font-size: 1.6rem; }
-    h2 { margin: 0; font-size: 1.05rem; }
-    section { background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
-    button { border: 0; border-radius: 10px; padding: 10px 14px; font-size: 1rem; background: #e3efe8; color: #14492f; cursor: pointer; }
-    button:disabled { opacity: 0.35; cursor: default; }
-    .jours { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 14px; color: #5b6660; }
-    .total { background: #1f6f4a; color: #fff; text-align: center; }
-    .total strong { display: block; font-size: 2.4rem; }
-    .total button { margin-top: 8px; font-size: 0.9rem; padding: 6px 12px; }
-    .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .vide { margin: 6px 0 0; color: #5b6660; font-size: 0.9rem; }
-    ul { list-style: none; margin: 8px 0 0; padding: 0; }
-    li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-top: 6px; background: #f2f4f3; color: #1d2320; text-align: left; }
-    li small { display: block; color: #5b6660; }
-    dialog { width: calc(100% - 32px); max-width: 408px; border: 0; border-radius: 14px; padding: 18px; }
-    dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-    label { display: block; margin-top: 12px; font-size: 0.95rem; }
-    input, select { width: 100%; margin-top: 4px; padding: 12px; font-size: 1.05rem; border: 1px solid #c5cdc8; border-radius: 10px; background: #fff; }
-    #besoins { white-space: pre-line; line-height: 1.5; }
-    #prendreMaintien { width: 100%; margin-top: 8px; }
-    .erreur { color: #a3261b; min-height: 1.2em; margin: 8px 0; }
-    .actions { display: flex; gap: 8px; }
-    .actions button { flex: 1; }
-    .principal { background: #1f6f4a; color: #fff; }
-    .supprimer { background: #fbe9e7; color: #a3261b; }
     [hidden] { display: none !important; }
-    #alerte { background: #fbe9e7; color: #a3261b; }
-    #recherche { border-bottom: 1px solid #c5cdc8; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--fond); color: var(--encre); }
+    main { max-width: 440px; margin: 0 auto; padding: 16px 16px 92px; }
+    main, dialog { font-variant-numeric: tabular-nums; }
+    h1, .cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    h2 { margin: 0; font-size: 1.1rem; }
+    section, dialog { background: var(--carte); color: var(--encre); border: 1px solid var(--trait); border-radius: 14px; }
+    section { padding: 14px 16px; margin-bottom: 12px; }
+    ul { list-style: none; margin: 8px 0 0; padding: 0; }
+    a, summary { color: var(--vert); }
+    summary { margin-top: 12px; cursor: pointer; }
+
+    button { border: 0; border-radius: 10px; padding: 10px 14px; font-size: 1rem; background: var(--bouton); color: var(--encre); cursor: pointer; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    main button, dialog button { min-height: 44px; }
+    main button { min-width: 44px; }
+    .principal, .outils .principal, li button.principal { background: var(--vert); color: var(--sur-vert); font-weight: 700; }
+    .supprimer { background: var(--fond-alerte); color: var(--alerte); }
+
+    .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .vide { margin: 6px 0 0; color: var(--gris); font-size: 0.95rem; }
+    main .vide { font-size: 1rem; }
+    .erreur { color: var(--alerte); min-height: 1.2em; margin: 8px 0; }
+
+    /* Le jour affiché */
+    .jours { display: flex; justify-content: space-between; align-items: center; margin: 0 0 12px; font-size: 1.15rem; font-weight: 700; }
+    .jours #date { flex: 1; margin: 0 8px; background: transparent; color: inherit; font-size: inherit; }
+    .jours button:not(#date) { background: var(--carte); border: 1px solid var(--trait); }
+    #calendrier { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+    /* Messages en haut de l'écran */
+    #copie { background: var(--bouton); }
+    #copie button { background: var(--carte); }
+    #alerte, #alerteEnvoi { background: var(--fond-alerte); color: var(--alerte); border-color: #6b2c28; }
+
+    /* Résumé du jour : l'anneau, sans cadre */
+    .total, .macros { background: transparent; border: 0; padding: 0; text-align: center; }
+    .total { margin-bottom: 14px; }
+    #titreTotal { display: block; color: var(--gris); }
+    .anneau { position: relative; width: 176px; margin: 6px auto 0; }
+    .anneau svg { display: block; width: 100%; transform: rotate(-90deg); }
+    .anneau circle { fill: none; stroke-width: 11; stroke-linecap: round; }
+    .anneau .piste { stroke: var(--trait); }
+    .centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+    #total { font-size: 2.4rem; font-weight: 800; }
+    #sur { color: var(--gris); font-size: 0.9rem; }
+    #objectif { display: block; margin-top: 8px; font-size: 1.05rem; }
+    .total #regler { background: transparent; color: var(--gris); text-decoration: underline; font-size: 0.95rem; }
+
+    .macros { text-align: left; }
+    #macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; }
+    #macros p { grid-column: 1 / -1; }
+    #macros small { display: block; margin-top: 4px; color: var(--ambre); font-size: 0.9rem; }
+    .macro { margin-top: 0; }
+    #macros .macro .ligne { flex-direction: column; align-items: flex-start; gap: 0; }
+    #macros .macro .ligne span:first-child { color: var(--gris); font-size: 0.9rem; }
+    .barre { height: 6px; margin-top: 4px; border-radius: 3px; background: var(--trait); overflow: hidden; }
+    .barre div { height: 100%; border-radius: 3px; }
+
+    /* Les quatre repas : une carte chacun, un rond vert pour ajouter */
+    #repas section { border: 0; border-radius: 16px; margin-bottom: 10px; padding: 12px 14px; }
+    #repas h2 { font-size: 1.05rem; }
+    .kcal-repas { margin: 2px 0 0; color: var(--vert); font-size: 0.95rem; }
+    .kcal-repas.rien { color: var(--gris); }
+    #repas .ajouter { flex: none; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--vert); color: var(--sur-vert); display: flex; align-items: center; justify-content: center; }
+    #repas .ajouter .ic { width: 22px; height: 22px; stroke-width: 3; }
+    #repas ul:empty { display: none; }
+    #repas li button { background: transparent; border: 0; border-top: 1px solid var(--trait); border-radius: 0; padding: 10px 0 6px; margin-top: 8px; }
+    #repas .outils:empty { display: none; }
+    /* Lignes d'aliments */
+    li button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; margin-top: 6px; background: var(--carte); border: 1px solid var(--trait); text-align: left; font-size: 1.05rem; }
+    li button span:first-child { min-width: 0; overflow-wrap: anywhere; }
+    li button span:last-child { white-space: nowrap; }
+    li small { display: block; color: var(--gris); }
+    main li small { font-size: 1rem; }
+    .outils { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+    .outils button { font-size: 0.95rem; padding: 6px 12px; }
+
+    /* Envoi : discret, en bas du second onglet */
+    .envoi { text-align: center; margin-top: 20px; }
+    .envoi button { background: transparent; color: var(--gris); text-decoration: underline; }
+    #etatEnvoi:empty { display: none; }
+
+    /* Les deux onglets, sous le pouce */
+    .onglets { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: var(--carte); border-top: 1px solid var(--trait); }
+    .onglets button { flex: 1; max-width: 200px; min-height: 48px; background: transparent; color: var(--gris); }
+    .onglets button[aria-pressed="true"] { color: var(--vert); font-weight: 700; }
+
+    /* Fenêtre de saisie */
+    dialog { width: calc(100% - 32px); max-width: 408px; padding: 18px; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+    #titre:focus, #titre:focus-visible { outline: none; }
+    label { display: block; margin-top: 12px; font-size: 0.95rem; }
+    input, select { width: 100%; margin-top: 4px; padding: 12px; font-size: 1.05rem; background: var(--fond); color: var(--encre); border: 1px solid #6c756e; border-radius: 10px; }
+    input { caret-color: var(--vert); }
+    input[type="checkbox"] { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--vert); }
+    input[aria-invalid="true"] { border-color: var(--vert); border-width: 2px; }
+    .erreur-champ { margin: 4px 0 0; min-height: 0; }
+    #recherche { border-bottom: 1px solid var(--trait); }
+    #champs { scroll-margin-top: 12px; }
+    .modes { display: flex; gap: 6px; margin-top: 12px; }
+    .modes button { flex: 1; padding: 8px 4px; }
+    .modes button[aria-pressed="true"] { background: var(--vert); color: var(--sur-vert); font-weight: 700; }
+    #blocScan, #blocChercher { margin-top: 8px; }
     #chercher, #scanner, #arreterScan, #chercherCode { width: 100%; margin-top: 8px; }
     #video { width: 100%; max-height: 40vh; margin-top: 8px; border-radius: 10px; background: #000; object-fit: cover; }
-    #resultats, #favoris { max-height: 40vh; overflow-y: auto; }
-    #favoris { max-height: 25vh; }
+    #resultats { max-height: 40vh; overflow-y: auto; }
+    #favoris { max-height: 25vh; overflow-y: auto; }
+    #recents { max-height: 28vh; overflow-y: auto; }
     #favoris li { display: flex; gap: 6px; }
-    #favoris li button:last-child { width: auto; justify-content: center; color: #a3261b; }
-    input[type="checkbox"] { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: middle; }
-    .jours #date { flex: 1; margin: 0 8px; background: transparent; color: inherit; }
-    #calendrier { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
-    .outils { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
-    .outils button { font-size: 0.9rem; padding: 6px 12px; }
-    .outils .principal, li button.principal { background: #1f6f4a; color: #fff; }
-    #copie { background: #e3efe8; color: #14492f; }
+    #favoris li button:last-child { width: auto; justify-content: center; color: var(--alerte); }
     #copierAliment { width: 100%; margin-bottom: 8px; }
-
-    .anneau { position: relative; width: 180px; margin: 8px auto; }
-    .anneau svg { display: block; width: 100%; transform: rotate(-90deg); }
-    .anneau circle { fill: none; stroke-width: 10; stroke-linecap: round; }
-    .anneau .piste { stroke: rgba(255, 255, 255, 0.2); }
-    .total .anneau strong { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; }
-    .macro { margin-top: 10px; }
-    .barre { height: 10px; margin-top: 4px; border-radius: 5px; background: rgba(128, 128, 128, 0.2); overflow: hidden; }
-    .barre div { height: 100%; border-radius: 5px; }
-    summary { margin-top: 12px; cursor: pointer; color: #14492f; }
-    #titre:focus { outline: none; }
-    .total100 { font-weight: bold; text-align: center; margin: 12px 0 4px; }
-    .total100.faux { color: #b3261e; }
-    button:disabled { opacity: 0.4; }
-    @media (prefers-color-scheme: dark) { .total100.faux { color: #ffb4ab; } }
-
-    /* Mode sombre : suit le réglage du téléphone */
-    :root { color-scheme: light dark; }
-    @media (prefers-color-scheme: dark) {
-      body { background: #121614; color: #e8eeea; }
-      section, dialog { background: #1d2320; color: #e8eeea; }
-      .total { background: #1f6f4a; color: #fff; }
-      button, #copie { background: #2b3a32; color: #cfe8da; }
-      .principal, .outils .principal { background: #2e8a5f; color: #fff; }
-      .supprimer { background: #4a2523; color: #ffb4ab; }
-      .jours, .vide, li small { color: #a7b3ac; }
-      li button { background: #262e2a; color: #e8eeea; }
-      input, select { background: #121614; color: #e8eeea; border-color: #48534d; }
-      .erreur, #favoris li button:last-child { color: #ffb4ab; }
-      #alerte { background: #4a2523; color: #ffb4ab; }
-      #recherche { border-color: #48534d; }
-      a, summary { color: #8fd4b0; }
-      #courbe line { stroke: #38423d; }
-      #courbe text { fill: #a7b3ac; }
-      #courbe polyline { stroke: #5cc492; }
-      #courbe circle { fill: #5cc492; }
-    }
-
-    /* Habillage « Lame de nuit » : noir, rouge et blanc, toujours sombre */
-    :root { color-scheme: dark; }
-    body { background: #0b0a0d; color: #f1ecec; }
-    main > h1 {
-      font-size: 2rem; font-style: italic; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;
-      color: #fff; text-shadow: 0 0 14px #c3121f; padding-bottom: 6px; border-bottom: 3px solid #c3121f;
-    }
-    /* Les quatre repas : un bandeau rouge pour les repérer d'un coup d'œil */
-    #repas section { border: 2px solid #c3121f; margin-bottom: 18px; overflow: hidden; }
-    #repas section > .ligne:first-child { background: #a80f1b; margin: -14px -16px 8px; padding: 12px 16px; }
-    #repas h2 { font-size: 1.15rem; color: #fff; text-transform: none; }
-    #repas section > .ligne:first-child button { background: #fff; color: #8f0c17; font-weight: 700; }
-    /* Textes plus grands et plus clairs */
-    main .vide, main li small { font-size: 1rem; color: #d6ced2; }
-    main li button { font-size: 1.05rem; border: 1px solid #4a3a43; }
-    .jours, .jours #date { color: #fff; font-size: 1.05rem; }
-    section, dialog { background: #16131a; color: #f1ecec; border: 1px solid #33232b; }
-    h2 { text-transform: uppercase; font-size: 0.9rem; }
-    .total { background: radial-gradient(circle at 50% 35%, #3b0c14, #16131a 72%); color: #fff; border-color: #6d1a24; }
-    button, #copie { background: #2a1e25; color: #f6dede; }
-    .principal, .outils .principal, li button.principal { background: #c3121f; color: #fff; }
-    .supprimer { background: #3d1a1d; color: #ffb4ab; }
-    .jours, .vide, li small { color: #b0a6ab; }
-    li button { background: #201b24; color: #f1ecec; }
-    input, select { background: #0b0a0d; color: #f1ecec; border-color: #57424c; }
-    .erreur, #favoris li button:last-child, .total100.faux { color: #ff9a9f; }
-    #alerte { background: #3d1a1d; color: #ffb4ab; }
-    #recherche { border-color: #57424c; }
-    a, summary { color: #ff8a90; }
-    #courbe line { stroke: #33292f; }
-    #courbe text { fill: #b0a6ab; }
-    #courbe polyline { stroke: #ff4350; }
-    #courbe circle { fill: #ff4350; }
-
-    /* Fenêtre « Ajouter » : une façon à la fois, et les boutons toujours à portée */
-    .modes { display: flex; gap: 6px; margin-top: 12px; }
-    .modes button { flex: 1; min-height: 44px; padding: 8px 4px; }
-    .modes button[aria-pressed="true"] { background: #c3121f; color: #fff; font-weight: 700; }
-    #blocScan, #blocChercher { margin-top: 8px; }
-    .pied { position: sticky; bottom: -18px; margin: 8px -18px -18px; padding: 0 18px 14px; background: #16131a; }
+    .pied { position: sticky; bottom: -18px; margin: 8px -18px -18px; padding: 0 18px 14px; background: var(--carte); }
     .pied .erreur { min-height: 0; margin: 0; padding: 6px 0; }
     .pied .erreur:empty { padding-bottom: 0; }
-    .actions button { min-height: 44px; }
+    .actions { display: flex; gap: 8px; }
+    .actions button { flex: 1; }
+    .total100 { font-weight: bold; text-align: center; margin: 12px 0 4px; }
+    .total100.faux { color: var(--alerte); }
 
-    /* Résumé du jour resserré : les repas se voient dès l'ouverture */
-    h1 + .jours { margin: 8px 0 10px; }
-    .resume { display: flex; align-items: center; justify-content: center; gap: 16px; }
-    .resume .anneau { width: 116px; margin: 6px 0 0; flex: none; }
-    .total .anneau strong { flex-direction: column; font-size: 1.6rem; line-height: 1.1; }
-    .total .anneau strong::after { content: "kcal"; font-size: 0.8rem; font-weight: 400; }
-    .total #regler { min-height: 44px; margin-top: 8px; }
-    #macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; }
-    #macros .macro .ligne { flex-direction: column; align-items: flex-start; gap: 0; }
-    #macros p { grid-column: 1 / -1; }
+    #besoins { white-space: pre-line; line-height: 1.5; }
+    #prendreMaintien { width: 100%; margin-top: 8px; }
+
+    /* Après un collage : revenir en arrière, là où est le pouce */
+    #retour { border: 1px solid var(--trait); position: fixed; left: 12px; right: 12px; bottom: 80px; max-width: 416px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--bouton); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); }
+    #retour button { min-height: 44px; padding: 8px 16px; background: var(--vert); color: var(--sur-vert); font-weight: 700; }
+
+    .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+    :focus-visible { outline: 3px solid var(--vert); outline-offset: 2px; }
+    ::selection { background: var(--vert); color: var(--sur-vert); }
   </style>
 </head>
 <body>
   <main>
     <h1>Mon suivi</h1>
     <div class="jours">
-      <button type="button" id="veille" aria-label="Jour précédent">◀</button>
+      <button type="button" id="veille" aria-label="Jour précédent"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <button type="button" id="date" aria-label="Choisir un jour dans le calendrier"></button>
       <input type="date" id="calendrier" tabindex="-1" aria-hidden="true">
-      <button type="button" id="lendemain" aria-label="Jour suivant">▶</button>
+      <button type="button" id="lendemain" aria-label="Jour suivant"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
+    <section id="alerte" hidden></section>
+    <section id="alerteEnvoi" role="status" hidden></section>
+
+    <div id="ongletRepas">
     <section id="copie" class="ligne" hidden>
       <span id="copieTexte" role="status"></span>
-      <button type="button" id="viderCopie" aria-label="Oublier la copie">✕</button>
+      <button type="button" id="viderCopie" aria-label="Oublier la copie"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </section>
-
-    <section id="alerte" hidden></section>
 
     <section class="total">
-      <span id="titreTotal">Total du jour</span>
-      <div class="resume">
-        <div class="anneau">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="52" class="piste"></circle>
-            <circle cx="60" cy="60" r="52" id="arc"></circle>
-          </svg>
-          <strong id="total"></strong>
-        </div>
-        <div>
-          <span id="objectif"></span><br>
-          <button type="button" id="regler">Régler les objectifs</button>
-        </div>
+      <span id="titreTotal">Total prévu</span>
+      <div class="anneau">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" class="piste"></circle>
+          <circle cx="60" cy="60" r="52" id="arc"></circle>
+        </svg>
+        <div class="centre"><strong id="total"></strong><span id="sur"></span></div>
       </div>
+      <span id="objectif"></span>
+      <button type="button" id="regler">Régler les objectifs</button>
     </section>
 
-    <section>
-      <h2>Protéines, glucides, lipides</h2>
+    <section class="macros">
+      <h2 class="cache">Protéines, glucides, lipides</h2>
       <div id="macros"></div>
     </section>
-
     <div id="repas"></div>
+    </div>
+
+    <div id="ongletPoids" hidden>
 
     <section>
       <div class="ligne">
@@ -204,30 +204,35 @@
       <button type="button" id="prendreMaintien" hidden></button>
     </section>
 
-    <section class="ligne">
-      <div><h2>Envoi</h2><p class="vide" id="etatEnvoi" role="status"></p></div>
-      <button type="button" id="reglerEnvoi">Réglages</button>
-    </section>
-
-    <p><a href="camera.html">Tester la caméra</a></p>
+    <div class="envoi">
+      <p class="vide" id="etatEnvoi" role="status"></p>
+      <button type="button" id="reglerEnvoi">Réglages d'envoi</button>
+    </div>
+    </div>
   </main>
+
+  <nav class="onglets" aria-label="Pages">
+    <button type="button" id="voirRepas" aria-pressed="true">Repas</button>
+    <button type="button" id="voirPoids" aria-pressed="false">Poids et besoins</button>
+  </nav>
+
+  <div id="retour" role="status" hidden>
+    <span id="retourTexte"></span>
+    <button type="button" id="retourAnnuler">Annuler</button>
+  </div>
 
   <!-- Une seule fenêtre de saisie, pour les aliments, le poids et l'objectif -->
   <dialog id="fenetre">
     <form id="formulaire" novalidate>
       <h2 id="titre" tabindex="-1"></h2>
       <div id="recherche" hidden>
-        <div id="blocFavoris" hidden>
-          <label>Mes favoris</label>
-          <ul id="favoris"></ul>
-        </div>
         <div class="modes" role="group" aria-label="Façon d'ajouter">
           <button type="button" id="modeChercher" aria-pressed="true">Chercher</button>
           <button type="button" id="modeScan" aria-pressed="false">Scanner</button>
           <button type="button" id="modeMain" aria-pressed="false">À la main</button>
         </div>
         <div id="blocScan" hidden>
-          <button type="button" id="scanner">📷 Scanner un code-barres</button>
+          <button type="button" id="scanner">Scanner un code-barres</button>
           <video id="video" autoplay muted playsinline hidden></video>
           <button type="button" id="arreterScan" hidden>Arrêter la caméra</button>
           <label>Ou tape les chiffres sous le code-barres
@@ -237,6 +242,14 @@
           <p class="vide" id="etatCode" role="status"></p>
         </div>
         <div id="blocChercher">
+          <div id="blocFavoris" hidden>
+            <label>Mes favoris</label>
+            <ul id="favoris"></ul>
+          </div>
+          <div id="blocRecents" hidden>
+            <label>Déjà notés récemment</label>
+            <ul id="recents"></ul>
+          </div>
           <label>Chercher un produit
             <input id="mots" type="search" enterkeyhint="search" autocomplete="off" placeholder="ex. yaourt nature danone">
           </label>
@@ -288,11 +301,16 @@
     let envoiEnCours = false;
     let aRenvoyer = false;
 
-    function direEnvoi(message) { $('etatEnvoi').textContent = message; }
+    // Un envoi raté se voit aussi en haut de l'écran, pas seulement tout en bas
+    function direEnvoi(message, rate) {
+      $('etatEnvoi').textContent = message;
+      $('alerteEnvoi').textContent = rate ? message + '. Tes saisies restent sur le téléphone.' : '';
+      $('alerteEnvoi').hidden = !rate;
+    }
 
     async function envoyer() {
       if (lectureImpossible) return;
-      if (!envoi) { direEnvoi('Pas encore réglé'); return; }
+      if (!envoi) { direEnvoi(''); return; }
       if (envoiEnCours) { aRenvoyer = true; return; }
       envoiEnCours = true;
       aRenvoyer = false;
@@ -320,10 +338,10 @@
           const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
           direEnvoi('Envoyé à ' + heure + ' ✓');
         } else {
-          direEnvoi(resultat.erreur === 'code' ? 'Code secret refusé' : 'La feuille a signalé une erreur');
+          direEnvoi(resultat.erreur === 'code' ? 'Code secret refusé' : 'La feuille a signalé une erreur', true);
         }
       } catch (e) {
-        direEnvoi('En attente : pas de connexion ou mauvaise adresse');
+        direEnvoi('En attente : pas de connexion ou mauvaise adresse', true);
       }
       clearTimeout(minuteur);
       envoiEnCours = false;
@@ -335,6 +353,17 @@
       if (donnees.objectif) return donnees.objectif;
       return donnees.profil ? Math.min(5000, Math.max(1200, maintien(donnees.profil))) : null;
     }
+
+    // Les deux onglets
+    function montrerOnglet(poids) {
+      $('ongletRepas').hidden = poids;
+      $('ongletPoids').hidden = !poids;
+      $('voirRepas').setAttribute('aria-pressed', !poids);
+      $('voirPoids').setAttribute('aria-pressed', poids);
+      window.scrollTo(0, 0);
+    }
+    $('voirRepas').onclick = function () { montrerOnglet(false); };
+    $('voirPoids').onclick = function () { montrerOnglet(true); };
 
     function alerter(message) {
       $('alerte').textContent = message;
@@ -375,9 +404,9 @@
     // Les trois macronutriments : [nom de la case pour 100 g, nom affiché, nom dans Open Food Facts,
     // part des calories utilisée comme repère, calories par gramme, couleur]
     const MACROS = [
-      ['p100', 'Protéines', 'proteins_100g', 0.20, 4, '#3b82c4'],
-      ['g100', 'Glucides', 'carbohydrates_100g', 0.45, 4, '#e0992b'],
-      ['l100', 'Lipides', 'fat_100g', 0.35, 9, '#a564c8']
+      ['p100', 'Protéines', 'proteins_100g', 0.20, 4, '#5aa9ff'],
+      ['g100', 'Glucides', 'carbohydrates_100g', 0.45, 4, '#ffb84d'],
+      ['l100', 'Lipides', 'fat_100g', 0.35, 9, '#c792ff']
     ];
 
     // Ce qu'on garde d'un aliment (pour le copier)
@@ -405,12 +434,32 @@
     }
 
     function coller(repas) {
-      donnees.copie.aliments.forEach(function (a) {
-        donnees.aliments.push(Object.assign({ id: nouvelId(), jour: jour, repas: repas }, a));
+      const colles = donnees.copie.aliments.map(function (a) {
+        return Object.assign({ id: nouvelId(), jour: jour, repas: repas }, a);
       });
+      donnees.aliments.push.apply(donnees.aliments, colles);
       enregistrer();
       afficher();
       envoyer();
+      proposerRetour(colles);
+    }
+
+    let minuteurRetour = null;
+    function proposerRetour(colles) {
+      $('retourTexte').textContent = 'Collé : ' + colles.length + (colles.length > 1 ? ' aliments' : ' aliment');
+      $('retour').hidden = false;
+      clearTimeout(minuteurRetour);
+      minuteurRetour = setTimeout(function () { $('retour').hidden = true; }, 10000);
+      $('retourAnnuler').onclick = function () {
+        const ids = colles.map(function (a) { return a.id; });
+        donnees.aliments = donnees.aliments.filter(function (a) { return ids.indexOf(a.id) < 0; });
+        donnees.supprimes.push.apply(donnees.supprimes, ids); // ils ont pu partir vers la feuille
+        clearTimeout(minuteurRetour);
+        $('retour').hidden = true;
+        enregistrer();
+        afficher();
+        envoyer();
+      };
     }
 
     function calories(a) { return Math.round(a.grammes * a.kcal100 / 100); }
@@ -434,22 +483,23 @@
       $('lendemain').disabled = jour >= dernierJourPossible();
       $('calendrier').value = jour;
       $('calendrier').max = dernierJourPossible();
-      $('titreTotal').textContent = jour > aujourdhui ? 'Total prévu' : 'Total du jour';
+      $('titreTotal').hidden = jour <= aujourdhui; // seulement pour un jour préparé à l'avance
       $('copie').hidden = !donnees.copie;
       if (donnees.copie) $('copieTexte').textContent = 'Copié : ' + donnees.copie.titre + '. Touche « Coller » sur un repas.';
 
       const duJour = donnees.aliments.filter(function (a) { return a.jour === jour; });
       const total = duJour.reduce(function (s, a) { return s + calories(a); }, 0);
-      $('total').textContent = total; // « kcal » est ajouté sous le chiffre par la feuille de style
+      $('total').textContent = total;
       const but = donnees.objectif;
       const reste = but ? but - total : 0;
+      $('sur').textContent = but ? 'sur ' + but + ' kcal' : 'kcal';
       $('objectif').textContent = !but ? 'Objectif : à définir'
-        : (reste >= 0 ? 'Il reste ' + reste + ' kcal' : -reste + ' kcal au-dessus') + ' · objectif ' + but;
+        : reste >= 0 ? 'Il reste ' + reste + ' kcal' : -reste + ' kcal au-dessus';
       const tour = 2 * Math.PI * 52;
       const part = but ? Math.min(1, total / but) : 0;
       $('arc').style.strokeDasharray = (part * tour) + ' ' + tour;
       $('arc').style.visibility = part ? 'visible' : 'hidden';
-      $('arc').style.stroke = reste < 0 ? '#ffc457' : '#ff2f3f';
+      $('arc').style.stroke = reste < 0 ? '#ffb84d' : '#b8f23a';
       afficherMacros(duJour);
 
       $('repas').replaceChildren.apply($('repas'), REPAS.map(function (r) {
@@ -457,21 +507,25 @@
         const bloc = element('section');
         const tete = element('div', '', 'ligne');
         const somme = liste.reduce(function (s, a) { return s + calories(a); }, 0);
-        tete.append(element('h2', r[1] + (liste.length ? ' · ' + somme + ' kcal' : '')));
-        const ajouter = element('button', 'Ajouter');
+        const nom = element('div');
+        nom.append(element('h2', r[1]), element('p', liste.length ? somme + ' kcal' : "Rien pour l'instant", liste.length ? 'kcal-repas' : 'kcal-repas rien'));
+        tete.append(nom);
+        const ajouter = element('button', '', 'ajouter');
         ajouter.type = 'button';
+        ajouter.setAttribute('aria-label', 'Ajouter : ' + r[1]);
+        ajouter.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
         ajouter.onclick = function () { saisirAliment(r[0], r[1]); };
         tete.append(ajouter);
         bloc.append(tete);
 
-        if (!liste.length) bloc.append(element('p', "Rien pour l'instant", 'vide'));
         const ul = element('ul');
         liste.forEach(function (a) {
           const li = element('li');
           const bouton = element('button');
           bouton.type = 'button';
           const gauche = element('span', a.nom);
-          gauche.append(element('small', nombreFr(a.grammes) + ' g · toucher pour corriger'));
+          gauche.append(element('small', nombreFr(a.grammes) + ' g'));
+          bouton.title = 'Corriger';
           bouton.append(gauche, element('span', calories(a) + ' kcal'));
           bouton.onclick = function () { saisirAliment(r[0], r[1], a); };
           li.append(bouton);
@@ -548,13 +602,15 @@
         const but = butMacro(m);
         const ligne = element('div', '', 'macro');
         const texte = element('div', '', 'ligne');
-        texte.append(element('span', m[1]), element('span', mange + (but ? ' / ' + but : '') + ' g' + (but && mange >= but ? ' ✓' : '')));
+        texte.append(element('span', m[1]), element('span', mange + (but ? ' / ' + but : '') + ' g' + (but && mange >= but && mange <= but * 1.1 ? ' ✓' : '')));
         const barre = element('div', '', 'barre');
         const plein = element('div');
         plein.style.width = (but ? Math.min(100, mange / but * 100) : 0) + '%';
         plein.style.background = m[5];
         barre.append(plein);
         ligne.append(texte, barre);
+        // Nettement au-dessus du repère : on le dit, sans coche
+        if (but && mange > but * 1.1) ligne.append(element('small', '+' + (mange - but) + ' g'));
         return ligne;
       });
       const sans = duJour.filter(function (a) {
@@ -592,13 +648,13 @@
       const dateCourte = function (t) { return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
       const svg = dessin('svg', { viewBox: '0 0 320 138', width: '100%', role: 'img', 'aria-label': 'Courbe de poids' });
       [haut, bas].forEach(function (k) {
-        svg.append(dessin('line', { x1: 46, x2: 310, y1: y(k), y2: y(k), stroke: '#dde3df' }));
-        svg.append(dessin('text', { x: 0, y: y(k) + 4, 'font-size': 11, fill: '#5b6660' }, nombreFr(k)));
+        svg.append(dessin('line', { x1: 46, x2: 310, y1: y(k), y2: y(k), stroke: '#2b302d' }));
+        svg.append(dessin('text', { x: 0, y: y(k) + 4, 'font-size': 11, fill: '#a3aca6' }, nombreFr(k)));
       });
-      svg.append(dessin('polyline', { fill: 'none', stroke: '#1f6f4a', 'stroke-width': 2.5, 'stroke-linejoin': 'round', points: temps.map(function (t, i) { return x(t) + ',' + y(kilos[i]); }).join(' ') }));
-      temps.forEach(function (t, i) { svg.append(dessin('circle', { cx: x(t), cy: y(kilos[i]), r: 3.5, fill: '#1f6f4a' })); });
-      svg.append(dessin('text', { x: 46, y: 134, 'font-size': 11, fill: '#5b6660' }, dateCourte(temps[0])));
-      svg.append(dessin('text', { x: 310, y: 134, 'font-size': 11, fill: '#5b6660', 'text-anchor': 'end' }, dateCourte(temps[temps.length - 1])));
+      svg.append(dessin('polyline', { fill: 'none', stroke: '#b8f23a', 'stroke-width': 2.5, 'stroke-linejoin': 'round', points: temps.map(function (t, i) { return x(t) + ',' + y(kilos[i]); }).join(' ') }));
+      temps.forEach(function (t, i) { svg.append(dessin('circle', { cx: x(t), cy: y(kilos[i]), r: 3.5, fill: '#b8f23a' })); });
+      svg.append(dessin('text', { x: 46, y: 134, 'font-size': 11, fill: '#a3aca6' }, dateCourte(temps[0])));
+      svg.append(dessin('text', { x: 310, y: 134, 'font-size': 11, fill: '#a3aca6', 'text-anchor': 'end' }, dateCourte(temps[temps.length - 1])));
 
       const ecart = Math.round((kilos[kilos.length - 1] - kilos[0]) * 10) / 10;
       $('courbe').replaceChildren(svg, element('p', 'Depuis le ' + dateCourte(temps[0]) + ' : ' + (ecart > 0 ? '+' : '') + nombreFr(ecart) + ' kg', 'vide'));
@@ -649,9 +705,9 @@
         const age = lireNombre(v.age, 18, 100);
         const taille = lireNombre(v.taille, 120, 230);
         const poids = lireNombre(v.poids, 30, 300);
-        if (age === null) return 'Âge : de 18 à 100 ans (ces formules sont pour les adultes).';
-        if (taille === null) return 'Taille en centimètres, par exemple 175.';
-        if (poids === null) return 'Poids : un nombre entre 30 et 300 kg.';
+        if (age === null) return erreurSur('age', 'Âge : de 18 à 100 ans (ces formules sont pour les adultes).');
+        if (taille === null) return erreurSur('taille', 'Taille en centimètres, par exemple 175.');
+        if (poids === null) return erreurSur('poids', 'Poids : un nombre entre 30 et 300 kg.');
         donnees.profil = { sexe: v.sexe, age: age, taille: taille, poids: poids, activite: Number(v.activite) };
       });
     };
@@ -735,14 +791,14 @@
         const nom = v.nom.trim();
         const grammes = lireNombre(v.grammes, 1, 5000);
         const kcal100 = lireNombre(v.kcal100, 0, 900);
-        if (!nom) return "Écris le nom de l'aliment.";
-        if (grammes === null) return 'Quantité : un nombre entre 1 et 5000 grammes.';
-        if (kcal100 === null) return 'Calories pour 100 g : un nombre entre 0 et 900.';
+        if (!nom) return erreurSur('nom', "Écris le nom de l'aliment.");
+        if (grammes === null) return erreurSur('grammes', 'Quantité : un nombre entre 1 et 5000 grammes.');
+        if (kcal100 === null) return erreurSur('kcal100', 'Calories pour 100 g : un nombre entre 0 et 900.');
         const saisie = { nom: nom, grammes: grammes, kcal100: kcal100 };
         for (const m of MACROS) {
           const vide = v[m[0]].trim() === '';
           const n = vide ? null : lireNombre(v[m[0]], 0, 100);
-          if (!vide && n === null) return m[1] + ' pour 100 g : un nombre entre 0 et 100.';
+          if (!vide && n === null) return erreurSur(m[0], m[1] + ' pour 100 g : un nombre entre 0 et 100.');
           saisie[m[0]] = n;
         }
         if (v.favori) { // un seul favori par nom : le dernier remplace le précédent
@@ -762,6 +818,7 @@
         copier(ancien.nom, [ancien]);
       };
       afficherFavoris();
+      afficherRecents();
       if (!ancien) choisirMode('chercher');
       $('titre').focus(); // pas de clavier tant qu'on n'a pas touché une case
     }
@@ -782,6 +839,7 @@
     function montrerChamps() {
       $('champs').hidden = false;
       $('valider').hidden = false;
+      $('champs').scrollIntoView({ block: 'start' }); // les cases remontent au-dessus des boutons
     }
     $('modeChercher').onclick = function () { choisirMode('chercher'); };
     $('modeScan').onclick = function () { choisirMode('scan'); };
@@ -801,15 +859,9 @@
         const gauche = element('span', f.nom);
         gauche.append(element('small', nombreFr(f.grammes) + ' g'));
         choisir.append(gauche, element('span', calories(f) + ' kcal'));
-        choisir.onclick = function () { // tout est rempli : il reste à vérifier la quantité
-          montrerChamps();
-          remplir('nom', f.nom);
-          remplir('grammes', String(f.grammes).replace('.', ','));
-          remplir('kcal100', String(f.kcal100).replace('.', ','));
-          MACROS.forEach(function (m) { remplir(m[0], typeof f[m[0]] === 'number' ? String(f[m[0]]).replace('.', ',') : ''); });
-          $('champs').querySelector('[name=grammes]').focus();
-        };
-        const retirer = element('button', '✕');
+        choisir.onclick = function () { reprendre(f); };
+        const retirer = element('button');
+        retirer.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
         retirer.type = 'button';
         retirer.setAttribute('aria-label', 'Retirer ' + f.nom + ' des favoris');
         retirer.onclick = function () {
@@ -822,6 +874,38 @@
         li.append(choisir, retirer);
         return li;
       }));
+    }
+
+    // Favori ou aliment récent : tout est rempli, il reste à vérifier la quantité
+    function reprendre(f) {
+      montrerChamps();
+      remplir('nom', f.nom);
+      remplir('grammes', String(f.grammes).replace('.', ','));
+      remplir('kcal100', String(f.kcal100).replace('.', ','));
+      MACROS.forEach(function (m) { remplir(m[0], typeof f[m[0]] === 'number' ? String(f[m[0]]).replace('.', ',') : ''); });
+      $('champs').querySelector('[name=grammes]').focus();
+    }
+
+    // Les 6 derniers aliments différents (les favoris ont déjà leur liste)
+    function afficherRecents() {
+      const vus = new Set(donnees.favoris.map(function (f) { return f.nom.toLowerCase(); }));
+      const lignes = [];
+      for (let i = donnees.aliments.length - 1; i >= 0 && lignes.length < 6; i--) {
+        const a = donnees.aliments[i];
+        if (vus.has(a.nom.toLowerCase())) continue;
+        vus.add(a.nom.toLowerCase());
+        const bouton = element('button');
+        bouton.type = 'button';
+        const gauche = element('span', a.nom);
+        gauche.append(element('small', nombreFr(a.grammes) + ' g'));
+        bouton.append(gauche, element('span', calories(a) + ' kcal'));
+        bouton.onclick = function () { reprendre(a); };
+        const li = element('li');
+        li.append(bouton);
+        lignes.push(li);
+      }
+      $('blocRecents').hidden = !lignes.length;
+      $('recents').replaceChildren.apply($('recents'), lignes);
     }
 
     // --- La recherche dans Open Food Facts ---
@@ -1012,7 +1096,7 @@
       const ancien = donnees.poids[jourChoisi];
       ouvrir('Poids', [{ nom: 'kg', texte: 'Poids en kilos', chiffre: true, valeur: ancien }], function (v) {
         const kg = lireNombre(v.kg, 30, 300);
-        if (kg === null) return 'Un nombre entre 30 et 300 kg.';
+        if (kg === null) return erreurSur('kg', 'Un nombre entre 30 et 300 kg.');
         donnees.poids[jourChoisi] = kg;
         donnees.poidsSupprimes = donnees.poidsSupprimes.filter(function (j) { return j !== jourChoisi; });
       }, ancien && function () {
@@ -1033,8 +1117,8 @@
           localStorage.removeItem(CLE_ENVOI);
           return;
         }
-        if (!adresse.startsWith('https://script.google.com/') || !adresse.endsWith('/exec')) return "L'adresse doit commencer par https://script.google.com/ et finir par /exec.";
-        if (code.length < 8) return 'Le code secret fait au moins 8 caractères.';
+        if (!adresse.startsWith('https://script.google.com/') || !adresse.endsWith('/exec')) return erreurSur('adresse', "L'adresse doit commencer par https://script.google.com/ et finir par /exec.");
+        if (code.length < 8) return erreurSur('code', 'Le code secret fait au moins 8 caractères.');
         envoi = { adresse: adresse, code: code };
         localStorage.setItem(CLE_ENVOI, JSON.stringify(envoi));
       });
@@ -1063,7 +1147,7 @@
       });
       $('champs').replaceChildren(
         element('p', "Si tu acceptes, tes repas, ton poids (y compris ceux déjà notés) et ton objectif de calories seront envoyés à la personne qui t'a donné ce lien."),
-        element('p', "N'accepte que si tu la connais et que tu es d'accord. Tu peux arrêter à tout moment : Envoi > Réglages, puis vide les deux cases."),
+        element('p', "N'accepte que si tu la connais et que tu es d'accord. Tu peux arrêter à tout moment : onglet « Poids et besoins », « Réglages d'envoi », puis vide les deux cases."),
         element('p', 'Ouvre ce lien avec Chrome, puis installe l\'icône.', 'vide'));
       if (envoi && envoi.adresse !== recu.a) $('champs').append(element('p', "Attention : ce lien remplace ton envoi actuel.", 'erreur'));
       $('valider').textContent = "J'accepte";
@@ -1077,7 +1161,7 @@
         return { nom: m[0], texte: m[1], choix: choix, valeur: String(pourcent(m)) };
       })), function (v) {
         const kcal = v.kcal.trim() === '' ? null : lireNombre(v.kcal, 1200, 5000);
-        if (v.kcal.trim() !== '' && kcal === null) return 'Calories : un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.';
+        if (v.kcal.trim() !== '' && kcal === null) return erreurSur('kcal', 'Calories : un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.');
         const parts = {};
         MACROS.forEach(function (m) { parts[m[0]] = Number(v[m[0]]); });
         if (MACROS.reduce(function (s, m) { return s + parts[m[0]]; }, 0) !== 100) return 'Le total doit faire 100 %.';
@@ -1096,11 +1180,37 @@
       envoyer();
     }
 
+    // L'erreur s'affiche sous la case concernée
+    let caseFautive = null;
+    function erreurSur(nom, message) { caseFautive = nom; return message; }
+    function effacerErreurChamp() {
+      $('champs').querySelectorAll('.erreur-champ').forEach(function (e) { e.remove(); });
+      $('champs').querySelectorAll('[aria-invalid]').forEach(function (e) { e.removeAttribute('aria-invalid'); });
+    }
+
+    // Le message s'efface dès qu'on corrige la case
+    $('champs').addEventListener('input', function (evenement) {
+      if (!evenement.target.hasAttribute('aria-invalid')) return;
+      evenement.target.removeAttribute('aria-invalid');
+      const texte = evenement.target.parentElement.querySelector('.erreur-champ');
+      if (texte) texte.remove();
+    });
+
     $('formulaire').onsubmit = function (evenement) {
       evenement.preventDefault();
+      effacerErreurChamp();
+      $('erreur').textContent = '';
+      caseFautive = null;
       const erreur = auMomentDeValider(Object.fromEntries(new FormData($('formulaire'))));
-      if (erreur) { $('erreur').textContent = erreur; return; }
-      terminer();
+      if (!erreur) { terminer(); return; }
+      const fautive = caseFautive && $('champs').querySelector('[name=' + caseFautive + ']');
+      if (!fautive) { $('erreur').textContent = erreur; return; }
+      const texte = element('p', erreur, 'erreur erreur-champ');
+      texte.setAttribute('role', 'alert');
+      fautive.setAttribute('aria-invalid', 'true');
+      fautive.insertAdjacentElement('afterend', texte);
+      if (fautive.closest('details')) fautive.closest('details').open = true;
+      fautive.focus();
     };
     $('supprimer').onclick = function () {
       if (!confirm('Supprimer cette saisie ?')) return;
