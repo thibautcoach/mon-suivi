@@ -6,21 +6,22 @@
 <meta name="robots" content="noindex">
 <title>Tableau de suivi</title>
 <style>
-  :root { color-scheme: dark; --fond: #0b0a0d; --carte: #16131a; --trait: #33232b; --texte: #f1ecec; --doux: #b0a6ab; --serie: #ff4350; }
+  :root { color-scheme: dark; --fond: #0a0c0a; --carte: #161a15; --trait: #2b302d; --texte: #f3f6f3; --doux: #a3aca6; --serie: #b8f23a; --sur-serie: #121c00; --bouton: #252b24; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 system-ui, sans-serif; }
   main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
   header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-  h1 { font-size: 1.35rem; margin: 0; color: #fff; text-shadow: 0 0 14px #c3121f; border-bottom: 3px solid #c3121f; padding-bottom: 4px; display: inline-block; }
-  h2 { font-size: .95rem; margin: -14px -16px 10px; padding: 8px 16px; background: #a80f1b; color: #fff; border-radius: 11px 11px 0 0; }
+  h1 { font-size: 1.5rem; margin: 0; font-weight: 800; display: inline-block; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  #tableau { display: grid; gap: 12px; }
   .doux { color: var(--doux); }
-  section, .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; }
+  section, .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px; padding: 14px 16px; }
   .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .objectif { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .objectif label { margin: 0; }
   .objectif input { width: 110px; margin: 0; padding: 8px 10px; }
-  .voyant { display: flex; gap: 14px; align-items: center; border-left: 8px solid var(--trait); }
+  .voyant { display: flex; gap: 14px; align-items: center; border-width: 2px; }
   .voyant b { font-size: 1.3rem; display: block; }
   .rond { font-size: 1.8rem; }
   .valeur { font-size: 1.7rem; font-weight: 600; display: block; }
@@ -43,13 +44,15 @@
   details { margin-top: 8px; color: var(--doux); }
   table { border-collapse: collapse; margin-top: 6px; }
   td, th { padding: 2px 14px 2px 0; text-align: left; font-variant-numeric: tabular-nums; }
-  input, select { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; border-radius: 10px; border: 1px solid #57424c; background: var(--fond); color: var(--texte); }
+  input, select { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; border-radius: 10px; border: 1px solid #6c756e; background: var(--fond); color: var(--texte); }
   select { width: auto; display: inline-block; }
   label { display: block; margin-bottom: 12px; }
-  button { border: 0; border-radius: 10px; padding: 9px 14px; font: inherit; background: #2a1e25; color: #f6dede; cursor: pointer; }
-  .principal { background: #c3121f; color: #fff; }
+  button { border: 0; border-radius: 10px; padding: 9px 14px; font: inherit; background: var(--bouton); color: var(--texte); cursor: pointer; }
+  .principal { background: var(--serie); color: var(--sur-serie); font-weight: 700; }
+  :focus-visible { outline: 3px solid var(--serie); outline-offset: 2px; }
+  .jour button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   #message:empty { display: none; }
-  #message { color: #ff9a9f; margin: 0; }
+  #message { color: #ffb4ab; margin: 0; }
   #connexion { max-width: 520px; width: 100%; margin: 0 auto; }
 </style>
 </head>
@@ -112,9 +115,9 @@
     <section>
       <h2>Ce qu'il a mangé</h2>
       <div class="jour">
-        <button type="button" id="avant" aria-label="Jour précédent">◀</button>
+        <button type="button" id="avant" aria-label="Jour précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <b id="jourChoisi"></b>
-        <button type="button" id="apres" aria-label="Jour suivant">▶</button>
+        <button type="button" id="apres" aria-label="Jour suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <div class="deux">
         <ul id="repas"></ul>
@@ -148,7 +151,7 @@
   let jourVu = null;   // jour affiché dans « Ce qu'il a mangé » ; null = le plus récent noté
   let aliments = [];
   // nom, colonne dans la feuille, kcal par gramme, couleur
-  const MACROS = [['Protéines', 7, 4, '#338ced'], ['Glucides', 8, 4, '#e76624'], ['Lipides', 9, 9, '#00a888']];
+  const MACROS = [['Protéines', 7, 4, '#5aa9ff'], ['Glucides', 8, 4, '#ffb84d'], ['Lipides', 9, 9, '#c792ff']];
 
   const nombre = function (n) { return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }); };
   const cle = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -399,7 +402,7 @@
       ['⚪', 'Pas encore assez d\'informations', 'var(--trait)'];
     $('rond').textContent = couleur[0];
     $('vTitre').textContent = couleur[1];
-    $('voyant').style.borderLeftColor = couleur[2];
+    $('voyant').style.borderColor = couleur[2];
     $('vRaison').textContent = alertes.length ? alertes.length + (alertes.length > 1 ? ' points à regarder ci-dessous.' : ' point à regarder ci-dessous.') :
       finis.length ? 'Rien à signaler sur les journées finies.' : 'Le voyant s\'allumera après la première journée complète.';
 
