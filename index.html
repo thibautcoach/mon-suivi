@@ -124,6 +124,27 @@
     #courbe text { fill: #b0a6ab; }
     #courbe polyline { stroke: #ff4350; }
     #courbe circle { fill: #ff4350; }
+
+    /* Fenêtre « Ajouter » : une façon à la fois, et les boutons toujours à portée */
+    .modes { display: flex; gap: 6px; margin-top: 12px; }
+    .modes button { flex: 1; min-height: 44px; padding: 8px 4px; }
+    .modes button[aria-pressed="true"] { background: #c3121f; color: #fff; font-weight: 700; }
+    #blocScan, #blocChercher { margin-top: 8px; }
+    .pied { position: sticky; bottom: -18px; margin: 8px -18px -18px; padding: 0 18px 14px; background: #16131a; }
+    .pied .erreur { min-height: 0; margin: 0; padding: 6px 0; }
+    .pied .erreur:empty { padding-bottom: 0; }
+    .actions button { min-height: 44px; }
+
+    /* Résumé du jour resserré : les repas se voient dès l'ouverture */
+    h1 + .jours { margin: 8px 0 10px; }
+    .resume { display: flex; align-items: center; justify-content: center; gap: 16px; }
+    .resume .anneau { width: 116px; margin: 6px 0 0; flex: none; }
+    .total .anneau strong { flex-direction: column; font-size: 1.6rem; line-height: 1.1; }
+    .total .anneau strong::after { content: "kcal"; font-size: 0.8rem; font-weight: 400; }
+    .total #regler { min-height: 44px; margin-top: 8px; }
+    #macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; }
+    #macros .macro .ligne { flex-direction: column; align-items: flex-start; gap: 0; }
+    #macros p { grid-column: 1 / -1; }
   </style>
 </head>
 <body>
@@ -144,15 +165,19 @@
 
     <section class="total">
       <span id="titreTotal">Total du jour</span>
-      <div class="anneau">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <circle cx="60" cy="60" r="52" class="piste"></circle>
-          <circle cx="60" cy="60" r="52" id="arc"></circle>
-        </svg>
-        <strong id="total"></strong>
+      <div class="resume">
+        <div class="anneau">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" class="piste"></circle>
+            <circle cx="60" cy="60" r="52" id="arc"></circle>
+          </svg>
+          <strong id="total"></strong>
+        </div>
+        <div>
+          <span id="objectif"></span><br>
+          <button type="button" id="regler">Régler les objectifs</button>
+        </div>
       </div>
-      <span id="objectif"></span><br>
-      <button type="button" id="regler">Régler les objectifs</button>
     </section>
 
     <section>
@@ -196,29 +221,40 @@
           <label>Mes favoris</label>
           <ul id="favoris"></ul>
         </div>
-        <button type="button" id="scanner">📷 Scanner un code-barres</button>
-        <video id="video" autoplay muted playsinline hidden></video>
-        <button type="button" id="arreterScan" hidden>Arrêter la caméra</button>
-        <label>Ou tape les chiffres sous le code-barres
-          <input id="code" inputmode="numeric" enterkeyhint="search" autocomplete="off">
-        </label>
-        <button type="button" id="chercherCode">Trouver ce code</button>
-        <p class="vide" id="etatCode" role="status"></p>
-        <label>Chercher un produit
-          <input id="mots" type="search" enterkeyhint="search" autocomplete="off" placeholder="ex. yaourt nature danone">
-        </label>
-        <button type="button" id="chercher">Chercher</button>
-        <p class="vide" id="etatRecherche" role="status"></p>
-        <ul id="resultats"></ul>
-        <p class="vide">Données : Open Food Facts. Pas trouvé ? Remplis les cases à la main.</p>
+        <div class="modes" role="group" aria-label="Façon d'ajouter">
+          <button type="button" id="modeChercher" aria-pressed="true">Chercher</button>
+          <button type="button" id="modeScan" aria-pressed="false">Scanner</button>
+          <button type="button" id="modeMain" aria-pressed="false">À la main</button>
+        </div>
+        <div id="blocScan" hidden>
+          <button type="button" id="scanner">📷 Scanner un code-barres</button>
+          <video id="video" autoplay muted playsinline hidden></video>
+          <button type="button" id="arreterScan" hidden>Arrêter la caméra</button>
+          <label>Ou tape les chiffres sous le code-barres
+            <input id="code" inputmode="numeric" enterkeyhint="search" autocomplete="off">
+          </label>
+          <button type="button" id="chercherCode">Trouver ce code</button>
+          <p class="vide" id="etatCode" role="status"></p>
+        </div>
+        <div id="blocChercher">
+          <label>Chercher un produit
+            <input id="mots" type="search" enterkeyhint="search" autocomplete="off" placeholder="ex. yaourt nature danone">
+          </label>
+          <button type="button" id="chercher">Chercher</button>
+          <p class="vide" id="etatRecherche" role="status"></p>
+          <ul id="resultats"></ul>
+          <p class="vide">Données : Open Food Facts. Pas trouvé ? Touche « À la main ».</p>
+        </div>
       </div>
       <div id="champs"></div>
-      <p class="erreur" id="erreur" role="alert"></p>
       <button type="button" id="copierAliment" hidden>Copier cet aliment</button>
-      <div class="actions">
-        <button type="button" class="supprimer" id="supprimer">Supprimer</button>
-        <button type="button" id="annuler">Annuler</button>
-        <button type="submit" class="principal" id="valider">Enregistrer</button>
+      <div class="pied">
+        <p class="erreur" id="erreur" role="alert"></p>
+        <div class="actions">
+          <button type="button" class="supprimer" id="supprimer">Supprimer</button>
+          <button type="button" id="annuler">Annuler</button>
+          <button type="submit" class="principal" id="valider">Enregistrer</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -404,7 +440,7 @@
 
       const duJour = donnees.aliments.filter(function (a) { return a.jour === jour; });
       const total = duJour.reduce(function (s, a) { return s + calories(a); }, 0);
-      $('total').textContent = total + ' kcal';
+      $('total').textContent = total; // « kcal » est ajouté sous le chiffre par la feuille de style
       const but = donnees.objectif;
       const reste = but ? but - total : 0;
       $('objectif').textContent = !but ? 'Objectif : à définir'
@@ -597,6 +633,8 @@
       if (dernierPoids() && dernierPoids() !== p.poids) texte += '\nLe poids noté a changé : touche Calculer.';
       $('besoins').textContent = texte;
       $('prendreMaintien').textContent = 'Mettre ' + total + ' kcal comme objectif';
+      // Déjà l'objectif : le bouton ne sert à rien
+      $('prendreMaintien').hidden = donnees.objectif === Math.min(5000, Math.max(1200, total));
     }
 
     $('calculer').onclick = function () {
@@ -620,7 +658,9 @@
 
     $('prendreMaintien').onclick = function () {
       // Mêmes limites que l'objectif saisi à la main
-      donnees.objectif = Math.min(5000, Math.max(1200, maintien(donnees.profil)));
+      const nouveau = Math.min(5000, Math.max(1200, maintien(donnees.profil)));
+      if (donnees.objectif && !confirm('Remplacer ton objectif de ' + donnees.objectif + ' kcal par ' + nouveau + ' kcal ?')) return;
+      donnees.objectif = nouveau;
       enregistrer();
       afficher();
       envoyer();
@@ -663,6 +703,8 @@
         $('champs').insertBefore(repli, favori && favori.parentNode);
       }
       $('recherche').hidden = true;
+      $('champs').hidden = false;
+      $('valider').hidden = false;
       viderRecherche();
       auMomentDeValider = valider;
       auMomentDeSupprimer = supprimer;
@@ -720,8 +762,30 @@
         copier(ancien.nom, [ancien]);
       };
       afficherFavoris();
+      if (!ancien) choisirMode('chercher');
       $('titre').focus(); // pas de clavier tant qu'on n'a pas touché une case
     }
+
+    // Une seule façon d'ajouter à la fois. Les cases apparaissent « À la main » ou après le choix d'un produit.
+    function choisirMode(mode) {
+      $('blocChercher').hidden = mode !== 'chercher';
+      $('blocScan').hidden = mode !== 'scan';
+      $('modeChercher').setAttribute('aria-pressed', mode === 'chercher');
+      $('modeScan').setAttribute('aria-pressed', mode === 'scan');
+      $('modeMain').setAttribute('aria-pressed', mode === 'main');
+      if (mode !== 'scan') arreterScan();
+      const vides = mode !== 'main' && !$('champs').querySelector('[name=nom]').value;
+      $('champs').hidden = vides;
+      $('valider').hidden = vides;
+      $('erreur').textContent = '';
+    }
+    function montrerChamps() {
+      $('champs').hidden = false;
+      $('valider').hidden = false;
+    }
+    $('modeChercher').onclick = function () { choisirMode('chercher'); };
+    $('modeScan').onclick = function () { choisirMode('scan'); };
+    $('modeMain').onclick = function () { choisirMode('main'); };
 
     // --- Les aliments favoris ---
     function retirerFavori(nom) {
@@ -738,6 +802,7 @@
         gauche.append(element('small', nombreFr(f.grammes) + ' g'));
         choisir.append(gauche, element('span', calories(f) + ' kcal'));
         choisir.onclick = function () { // tout est rempli : il reste à vérifier la quantité
+          montrerChamps();
           remplir('nom', f.nom);
           remplir('grammes', String(f.grammes).replace('.', ','));
           remplir('kcal100', String(f.kcal100).replace('.', ','));
@@ -850,6 +915,7 @@
         const connues = kcal >= 0 && kcal <= 900;
         const marque = p ? String(p.brands || '').split(',')[0].trim() : '';
         // Les cases sont toujours remplacées : rien ne doit rester du produit précédent
+        montrerChamps();
         remplir('nom', nom && marque ? nom + ' (' + marque + ')' : nom);
         remplir('kcal100', connues ? kcal : '');
         remplirMacros(p && p.nutriments);
@@ -860,7 +926,10 @@
           $('champs').querySelector('[name=grammes]').focus();
         }
       } catch (e) {
-        if (numero === numeroCode) $('etatCode').textContent = 'La base ne répond pas. Vérifie internet, ou remplis à la main.';
+        if (numero === numeroCode) {
+          montrerChamps();
+          $('etatCode').textContent = 'La base ne répond pas. Vérifie internet, ou remplis à la main.';
+        }
       } finally {
         clearTimeout(minuteur);
       }
@@ -909,6 +978,7 @@
           if (marque) gauche.append(element('small', marque));
           bouton.append(gauche, element('span', kcal + ' kcal/100 g'));
           bouton.onclick = function () {
+            montrerChamps();
             remplir('nom', marque ? nom + ' (' + marque + ')' : nom);
             remplir('kcal100', kcal);
             remplirMacros(p.nutriments);
