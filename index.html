@@ -53,7 +53,7 @@
     /* Résumé du jour : l'anneau, sans cadre */
     .total, .macros { background: transparent; border: 0; padding: 0; text-align: center; }
     .total { margin-bottom: 14px; }
-    #titreTotal { display: block; color: var(--gris); }
+    #titreTotal, #parCoach { display: block; color: var(--gris); }
     .anneau { position: relative; width: 176px; margin: 6px auto 0; }
     .anneau svg { display: block; width: 100%; transform: rotate(-90deg); }
     .anneau circle { fill: none; stroke-width: 11; stroke-linecap: round; }
@@ -175,6 +175,7 @@
         <div class="centre"><strong id="total"></strong><span id="sur"></span></div>
       </div>
       <span id="objectif"></span>
+      <span id="parCoach" hidden>Objectif fixé par ton coach</span>
       <button type="button" id="regler">Régler les objectifs</button>
     </section>
 
@@ -315,6 +316,7 @@
       envoiEnCours = true;
       aRenvoyer = false;
       direEnvoi('Envoi en cours…');
+      const utilise = envoi; // le réglage peut changer pendant l'envoi
       const arret = new AbortController();
       const minuteur = setTimeout(function () { arret.abort(); }, 30000);
       try {
@@ -329,7 +331,8 @@
             supprimes: donnees.supprimes,
             poids: donnees.poids,
             poidsSupprimes: donnees.poidsSupprimes,
-            objectif: objectifEnvoye()
+            objectif: objectifEnvoye(),
+            calcule: objectifCalcule()
           }),
           signal: arret.signal
         });
@@ -337,7 +340,10 @@
         if (resultat.ok) {
           const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
           direEnvoi('Envoyé à ' + heure + ' ✓');
+          if (envoi === utilise) recevoirObjectif(resultat.objectifCoach);
         } else {
+          // Accès coupé par le coach : son objectif ne s'applique plus
+          if (resultat.erreur === 'code' && envoi === utilise) recevoirObjectif(null);
           direEnvoi(resultat.erreur === 'code' ? 'Code secret refusé' : 'La feuille a signalé une erreur', true);
         }
       } catch (e) {
@@ -348,9 +354,25 @@
       if (aRenvoyer) envoyer(); // une saisie a été faite pendant l'envoi
     }
 
+    // L'objectif du coach passe avant celui du téléphone, qui est gardé pour plus tard
+    function objectifActuel() { return donnees.objectifCoach || donnees.objectif; }
+
+    // Absent = feuille pas encore à jour : on ne change rien. null = le coach n'en fixe pas.
+    function recevoirObjectif(recu) {
+      if (recu === undefined) return;
+      const kcal = typeof recu === 'number' && recu >= 1200 && recu <= 6000 ? Math.round(recu) : null;
+      if (kcal === (donnees.objectifCoach || null)) return;
+      if (kcal) donnees.objectifCoach = kcal; else delete donnees.objectifCoach;
+      enregistrer();
+      afficher();
+    }
+
     // L'objectif réglé, sinon le maintien calculé avec son profil (le profil reste sur le téléphone)
     function objectifEnvoye() {
-      if (donnees.objectif) return donnees.objectif;
+      return donnees.objectif || objectifCalcule();
+    }
+    // Le calcul seul, pour que le coach le voie même si un autre objectif est réglé
+    function objectifCalcule() {
       return donnees.profil ? Math.min(5000, Math.max(1200, maintien(donnees.profil))) : null;
     }
 
@@ -490,11 +512,12 @@
       const duJour = donnees.aliments.filter(function (a) { return a.jour === jour; });
       const total = duJour.reduce(function (s, a) { return s + calories(a); }, 0);
       $('total').textContent = total;
-      const but = donnees.objectif;
+      const but = objectifActuel();
       const reste = but ? but - total : 0;
       $('sur').textContent = but ? 'sur ' + but + ' kcal' : 'kcal';
       $('objectif').textContent = !but ? 'Objectif : à définir'
         : reste >= 0 ? 'Il reste ' + reste + ' kcal' : -reste + ' kcal au-dessus';
+      $('parCoach').hidden = !donnees.objectifCoach;
       const tour = 2 * Math.PI * 52;
       const part = but ? Math.min(1, total / but) : 0;
       $('arc').style.strokeDasharray = (part * tour) + ' ' + tour;
@@ -566,11 +589,11 @@
     }
     function grammesPour(kcal, part, m) { return Math.round(kcal * part / 100 / m[4]); }
     function butMacro(m) {
-      return donnees.objectif ? grammesPour(donnees.objectif, pourcent(m), m) : null;
+      return objectifActuel() ? grammesPour(objectifActuel(), pourcent(m), m) : null;
     }
 
     // Dans la fenêtre des objectifs : grammes et total en direct, on valide seulement à 100 %
-    function apercuObjectifs() {
+    function apercuObjectifs(parCoach) {
       const apercu = element('p', '', 'total100');
       apercu.setAttribute('role', 'status');
       const caseDe = function (nom) { return $('champs').querySelector('[name=' + nom + ']'); };
@@ -580,7 +603,7 @@
         return info;
       });
       function maj() {
-        const kcal = lireNombre(caseDe('kcal').value, 1200, 5000);
+        const kcal = parCoach || lireNombre(caseDe('kcal').value, 1200, 5000);
         let total = 0;
         MACROS.forEach(function (m, i) {
           const part = Number(caseDe(m[0]).value);
@@ -617,7 +640,7 @@
         return MACROS.some(function (m) { return typeof a[m[0]] !== 'number'; });
       }).length;
       if (sans) lignes.push(element('p', 'Totaux incomplets : détail manquant pour ' + sans + (sans > 1 ? ' aliments.' : ' aliment.'), 'vide'));
-      if (!donnees.objectif) {
+      if (!objectifActuel()) {
         lignes.push(element('p', 'Règle un objectif de calories pour voir les repères.', 'vide'));
       }
       $('macros').replaceChildren.apply($('macros'), lignes);
@@ -690,7 +713,7 @@
       $('besoins').textContent = texte;
       $('prendreMaintien').textContent = 'Mettre ' + total + ' kcal comme objectif';
       // Déjà l'objectif : le bouton ne sert à rien
-      $('prendreMaintien').hidden = donnees.objectif === Math.min(5000, Math.max(1200, total));
+      $('prendreMaintien').hidden = !!donnees.objectifCoach || donnees.objectif === Math.min(5000, Math.max(1200, total));
     }
 
     $('calculer').onclick = function () {
@@ -1114,11 +1137,13 @@
         const code = v.code.trim();
         if (!adresse && !code) {
           envoi = null;
+          delete donnees.objectifCoach; // plus de suivi : on revient à son propre objectif
           localStorage.removeItem(CLE_ENVOI);
           return;
         }
         if (!adresse.startsWith('https://script.google.com/') || !adresse.endsWith('/exec')) return erreurSur('adresse', "L'adresse doit commencer par https://script.google.com/ et finir par /exec.");
         if (code.length < 8) return erreurSur('code', 'Le code secret fait au moins 8 caractères.');
+        if (!envoi || envoi.adresse !== adresse || envoi.code !== code) delete donnees.objectifCoach;
         envoi = { adresse: adresse, code: code };
         localStorage.setItem(CLE_ENVOI, JSON.stringify(envoi));
       });
@@ -1142,11 +1167,12 @@
       }
       if ($('fenetre').open) $('fenetre').close();
       ouvrir('Rejoindre le suivi', [], function () {
+        delete donnees.objectifCoach; // le bon arrive avec le premier envoi
         envoi = { adresse: recu.a, code: recu.c };
         localStorage.setItem(CLE_ENVOI, JSON.stringify(envoi));
       });
       $('champs').replaceChildren(
-        element('p', "Si tu acceptes, tes repas, ton poids (y compris ceux déjà notés) et ton objectif de calories seront envoyés à la personne qui t'a donné ce lien."),
+        element('p', "Si tu acceptes, tes repas, ton poids (y compris ceux déjà notés) ton objectif de calories et tes besoins calculés seront envoyés à la personne qui t'a donné ce lien. Elle pourra aussi fixer ton objectif de calories dans l'appli."),
         element('p', "N'accepte que si tu la connais et que tu es d'accord. Tu peux arrêter à tout moment : onglet « Poids et besoins », « Réglages d'envoi », puis vide les deux cases."),
         element('p', 'Ouvre ce lien avec Chrome, puis installe l\'icône.', 'vide'));
       if (envoi && envoi.adresse !== recu.a) $('champs').append(element('p', "Attention : ce lien remplace ton envoi actuel.", 'erreur'));
@@ -1155,21 +1181,24 @@
     window.addEventListener('hashchange', lireInvitation);
 
     $('regler').onclick = function () {
-      ouvrir('Objectifs par jour', [{ nom: 'kcal', texte: 'Calories (à fixer avec un médecin ou un diététicien). Laisse vide pour aucun objectif.', chiffre: true, valeur: donnees.objectif }].concat(MACROS.map(function (m) {
+      const parCoach = donnees.objectifCoach; // les calories sont alors décidées par le coach
+      ouvrir('Objectifs par jour', (parCoach ? [] : [{ nom: 'kcal', texte: 'Calories (à fixer avec un médecin ou un diététicien). Laisse vide pour aucun objectif.', chiffre: true, valeur: donnees.objectif }]).concat(MACROS.map(function (m) {
         const choix = [];
         for (let n = 5; n <= 80; n += 5) choix.push([String(n), n + ' %']);
         return { nom: m[0], texte: m[1], choix: choix, valeur: String(pourcent(m)) };
       })), function (v) {
-        const kcal = v.kcal.trim() === '' ? null : lireNombre(v.kcal, 1200, 5000);
-        if (v.kcal.trim() !== '' && kcal === null) return erreurSur('kcal', 'Calories : un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.');
+        const saisi = parCoach ? '' : v.kcal.trim();
+        const kcal = saisi === '' ? null : lireNombre(saisi, 1200, 5000);
+        if (saisi !== '' && kcal === null) return erreurSur('kcal', 'Calories : un nombre entre 1200 et 5000. En dessous, seul un médecin doit décider.');
         const parts = {};
         MACROS.forEach(function (m) { parts[m[0]] = Number(v[m[0]]); });
         if (MACROS.reduce(function (s, m) { return s + parts[m[0]]; }, 0) !== 100) return 'Le total doit faire 100 %.';
-        donnees.objectif = kcal === null ? null : Math.round(kcal);
+        if (!parCoach) donnees.objectif = kcal === null ? null : Math.round(kcal);
         donnees.parts = parts;
         delete donnees.macros;
       });
-      apercuObjectifs();
+      if (parCoach) $('champs').prepend(element('p', 'Calories : ' + parCoach + ' kcal, fixées par ton coach. Tu peux régler leur partage.'));
+      apercuObjectifs(parCoach);
     };
 
     function terminer() {

@@ -18,15 +18,37 @@
   .doux { color: var(--doux); }
   section, .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px; padding: 14px 16px; }
   .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .gens { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gens button[aria-pressed="true"] { background: var(--texte); color: var(--fond); font-weight: 700; }
+  #ajouter { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  #ajouter svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+  .fiche { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .fiche h2, .fiche p { margin: 0; }
+  .etat { display: flex; align-items: center; gap: 8px; }
+  .etat::before { content: ''; width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--serie); }
+  .etat.attente::before { background: #ffb84d; }
+  .etat.coupe::before { background: #ffb4ab; }
+  .rangee { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bouton { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 14px; border-radius: 10px; text-align: center; text-decoration: none; }
+  .danger { background: #3a1b19; color: #ffb4ab; }
+  dialog { width: calc(100% - 32px); max-width: 460px; padding: 20px; border: 1px solid var(--trait); border-radius: 16px; background: var(--carte); color: var(--texte); }
+  dialog::backdrop { background: rgba(0, 0, 0, .7); }
+  dialog h2 { font-size: 1.2rem; }
+  dialog .rangee button { flex: 1; }
+  .message { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--fond); white-space: pre-line; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+  .erreur { color: #ffb4ab; }
   .objectif { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .objectif label { margin: 0; }
+  .calcule { margin-right: 14px; }
+  .calcule b { font-size: 1.15rem; }
+  #infoObjectif:empty { display: none; }
   .objectif input { width: 110px; margin: 0; padding: 8px 10px; }
   .voyant { display: flex; gap: 14px; align-items: center; border-width: 2px; }
   .voyant b { font-size: 1.3rem; display: block; }
   .rond { font-size: 1.8rem; }
   .valeur { font-size: 1.7rem; font-weight: 600; display: block; }
   .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  @media (max-width: 720px) { .tuiles { grid-template-columns: 1fr 1fr; } .deux { grid-template-columns: 1fr; } }
+
   svg { width: 100%; height: auto; display: block; }
   svg text { fill: var(--doux); font-size: 12px; }
   svg text.fort { fill: var(--texte); font-weight: 600; }
@@ -54,6 +76,16 @@
   #message:empty { display: none; }
   #message { color: #ffb4ab; margin: 0; }
   #connexion { max-width: 520px; width: 100%; margin: 0 auto; }
+  button { min-height: 44px; }
+  @media (max-width: 720px) {
+    body { font-size: 16px; }
+    .tuiles { grid-template-columns: 1fr 1fr; }
+    .deux { grid-template-columns: minmax(0, 1fr); }
+    .valeur { font-size: 1.45rem; }
+    #ajouter, .fiche .rangee, .fiche .rangee button { width: 100%; }
+    /* Les dessins rétrécissent : on grossit leurs chiffres */
+    #barres text, #courbe text { font-size: 16px; }
+  }
 </style>
 </head>
 <body>
@@ -61,7 +93,6 @@
   <header>
     <div><h1>Tableau de suivi</h1><br><span class="doux" id="etat" role="status"></span></div>
     <div id="boutons" hidden>
-      <select id="personne" aria-label="Personne suivie" hidden></select>
       <button type="button" id="actualiser">Actualiser</button>
       <button type="button" id="oublier">Se déconnecter</button>
     </div>
@@ -72,14 +103,26 @@
     <h2>Relier le tableau à ta feuille</h2>
     <form id="formulaire" novalidate>
       <label>Adresse de la feuille (finit par /exec)<input id="adresse" autocomplete="off"></label>
-      <label>Ton code du tableau (pas celui de ton frère)<input id="code" type="password" autocomplete="off"></label>
+      <label>Ton code du tableau (pas celui d'une personne suivie)<input id="code" type="password" autocomplete="off"></label>
       <p class="doux">À faire une seule fois, sur ton ordinateur à toi : ils restent enregistrés dans ce navigateur.</p>
       <button type="submit" class="principal">Voir mon tableau</button>
     </form>
   </section>
 
   <div id="tableau" hidden>
+    <div class="gens">
+      <div class="gens" id="gens" role="group" aria-label="Personne suivie"></div>
+      <button type="button" class="principal" id="ajouter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter une personne</button>
+    </div>
+    <section class="fiche" id="fiche">
+      <div><h2 id="nom"></h2><p class="etat" id="lienEtat"></p></div>
+      <div class="rangee">
+        <button type="button" id="inviter"></button>
+        <button type="button" class="danger" id="couper">Couper l'accès</button>
+      </div>
+    </section>
     <form class="objectif" id="formObjectif" novalidate>
+      <span class="calcule">Objectif calculé : <b id="calcule"></b></span>
       <label for="objectif">Changer son objectif de calories</label>
       <input id="objectif" inputmode="numeric" autocomplete="off" placeholder="facultatif">
       <button type="submit">Enregistrer</button>
@@ -113,7 +156,7 @@
       <ul id="alertes"></ul>
     </section>
     <section>
-      <h2>Ce qu'il a mangé</h2>
+      <h2>Ses repas</h2>
       <div class="jour">
         <button type="button" id="avant" aria-label="Jour précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <b id="jourChoisi"></b>
@@ -131,6 +174,42 @@
     <p class="doux">Repères provisoires, à confirmer avec un médecin ou un diététicien : journée très basse sous 1 200 kcal, écart toléré de 150 kcal autour de l'objectif, perte trop rapide au-delà de 1 kg par semaine.</p>
   </div>
 </main>
+
+<dialog id="fenAjout" aria-labelledby="titreAjout">
+  <form id="formAjout" novalidate>
+    <h2 id="titreAjout">Ajouter une personne</h2>
+    <label>Son prénom<input id="prenom" autocomplete="off" maxlength="30"></label>
+    <label>Objectif de calories par jour (facultatif)<input id="butAjout" inputmode="numeric" autocomplete="off" placeholder="ex. 2300"></label>
+    <p class="erreur" id="erreurAjout" role="alert" hidden></p>
+    <div class="rangee">
+      <button type="button" data-fermer>Annuler</button>
+      <button type="submit" class="principal" id="creer">Créer son lien</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fenLien" aria-labelledby="titreLien">
+  <h2 id="titreLien" tabindex="-1"></h2>
+  <p class="message" id="invitation"></p>
+  <p class="doux">Ce lien est personnel : envoie-le seulement à cette personne. Elle devra accepter avant que ses repas arrivent ici.</p>
+  <div class="rangee">
+    <a id="whatsapp" class="bouton principal" target="_blank" rel="noopener noreferrer">Envoyer par WhatsApp</a>
+    <button type="button" id="copier">Copier</button>
+  </div>
+  <p id="copie" role="status"></p>
+  <div class="rangee"><button type="button" data-fermer>Fermer</button></div>
+</dialog>
+
+<dialog id="fenCouper" aria-labelledby="titreCouper">
+  <h2 id="titreCouper"></h2>
+  <p>Ses nouvelles saisies n'arriveront plus dans ton tableau. Tout ce qui est déjà reçu est gardé.</p>
+  <p class="doux">Pour reprendre plus tard, il faudra lui envoyer un nouveau lien.</p>
+  <p class="erreur" id="erreurCouper" role="alert" hidden></p>
+  <div class="rangee">
+    <button type="button" data-fermer>Annuler</button>
+    <button type="button" class="danger" id="confirmer">Couper l'accès</button>
+  </div>
+</dialog>
 <script>
   'use strict';
   const $ = function (id) { return document.getElementById(id); };
@@ -148,7 +227,8 @@
   let reglage = null;
   try { reglage = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* à saisir de nouveau */ }
   let personnes = [];
-  let jourVu = null;   // jour affiché dans « Ce qu'il a mangé » ; null = le plus récent noté
+  let vue = '';         // prénom affiché ; vide = la première personne
+  let jourVu = null;   // jour affiché dans « Ses repas » ; null = le plus récent noté
   let aliments = [];
   // nom, colonne dans la feuille, kcal par gramme, couleur
   const MACROS = [['Protéines', 7, 4, '#5aa9ff'], ['Glucides', 8, 4, '#ffb84d'], ['Lipides', 9, 9, '#c792ff']];
@@ -187,9 +267,10 @@
     if (reglage) $('adresse').value = reglage.adresse;
   }
 
-  // « fixer » (facultatif) : l'objectif choisi par le coach, à ranger dans la feuille avant de relire
-  async function charger(fixer) {
-    fixer = fixer && fixer.prenom !== undefined ? fixer : undefined; // un clic sur un bouton n'en est pas un
+  // « demande » (facultatif) : { fixer }, { ajouter }, { inviter } ou { couper }, à faire dans la feuille avant de relire.
+  // Rend la réponse de la feuille, ou null si la lecture a échoué.
+  async function charger(demande) {
+    demande = demande || {};
     $('etat').textContent = 'Lecture de la feuille…';
     $('message').textContent = '';
     const arret = new AbortController();
@@ -198,47 +279,75 @@
       const reponse = await fetch(reglage.adresse, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ lire: reglage.code, fixer: fixer }),
+        body: JSON.stringify(Object.assign({ lire: reglage.code }, demande)),
         signal: arret.signal
       });
       const recu = await reponse.json();
       if (!recu.ok) {
         montrerConnexion();
         $('message').textContent = recu.erreur === 'code' ? "Ce code n'est pas accepté. Vérifie que c'est bien celui de la ligne 10." : 'La feuille a répondu par une erreur : ' + recu.erreur;
-        return;
+        return null;
       }
       localStorage.setItem(CLE, JSON.stringify(reglage));
       personnes = recu.personnes;
       $('connexion').hidden = true;
       $('tableau').hidden = false;
       $('boutons').hidden = false;
-      const choisie = $('personne').selectedIndex;
-      $('personne').replaceChildren.apply($('personne'), personnes.map(function (p) { return element('option', p.prenom || 'Mon frère'); }));
-      $('personne').selectedIndex = choisie > 0 && choisie < personnes.length ? choisie : 0;
-      $('personne').hidden = personnes.length < 2;
+      if (recu.invitation) { vue = recu.invitation.prenom; jourVu = null; }
+      if (!personnes.some(function (p) { return p.prenom === vue; })) { vue = ''; jourVu = null; }
+      afficherGens();
       afficher();
-      if (fixer && !recu.fixe) $('message').textContent = "L'objectif n'a pas été enregistré : le programme de la feuille n'est pas à jour.";
+      if (demande.fixer && !recu.fixe) $('message').textContent = "L'objectif n'a pas été enregistré : le programme de la feuille n'est pas à jour.";
       $('etat').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      return recu;
     } catch (e) {
       $('etat').textContent = '';
       $('message').textContent = "La feuille n'a pas répondu. Vérifie internet et l'adresse, puis réessaie.";
       if ($('tableau').hidden) montrerConnexion();
+      return null;
     } finally {
       clearTimeout(minuteur);
     }
   }
 
-  const choisi = function () { return personnes[$('personne').selectedIndex] || {}; };
+  const choisi = function () { return personnes.filter(function (p) { return p.prenom === vue; })[0] || { prenom: '', aliments: [], poids: [] }; };
+  const nomDe = function (p) { return p.prenom || 'Mon frère'; };
+
+  // Les boutons des personnes, et l'état du lien de celle qu'on regarde
+  function afficherGens() {
+    $('gens').replaceChildren.apply($('gens'), personnes.map(function (p) {
+      const b = element('button', nomDe(p));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', p.prenom === vue);
+      b.onclick = function () {
+        vue = p.prenom; jourVu = null;
+        afficherGens(); afficher();
+        $('gens').querySelector('[aria-pressed="true"]').focus();
+      };
+      return b;
+    }));
+    const p = choisi();
+    // Sans « etat », le programme de la feuille est ancien : il ne sait pas encore gérer les personnes
+    $('ajouter').hidden = $('fiche').hidden = !p.etat;
+    if (!p.etat) return;
+    const vu = p.passage ? ', dernier envoi le ' + court(p.passage) + ' à ' + p.passage.slice(11) : '';
+    $('nom').textContent = nomDe(p);
+    $('lienEtat').textContent = p.etat === 'coupe' ? 'Accès coupé' + vu : p.etat === 'attente' ? 'Lien créé, pas encore accepté' : 'Relié' + vu;
+    $('lienEtat').className = 'etat ' + p.etat;
+    $('inviter').textContent = p.etat === 'coupe' ? 'Créer un nouveau lien' : 'Envoyer son lien';
+    // Le code de la première personne est écrit dans le programme : il ne se coupe pas d'ici
+    $('couper').hidden = p.etat === 'coupe' || !p.prenom;
+  }
   // Le chiffre du coach passe avant celui envoyé par l'appli
   const objectif = function () { return choisi().objectifCoach || choisi().objectifAppli || 0; };
 
   function afficher() {
-    const coach = choisi().objectifCoach, appli = choisi().objectifAppli;
-    $('objectif').value = coach || '';
-    $('infoObjectif').textContent = coach ? 'Objectif utilisé : ' + nombre(coach) + ' kcal, choisi par toi. Vide la case pour revenir à celui de son appli' + (appli ? ' (' + nombre(appli) + ').' : '.') :
-      appli ? 'Objectif utilisé : ' + nombre(appli) + ' kcal, envoyé par son appli.' :
-      'Son appli n\'a pas encore envoyé d\'objectif.';
-    const p = personnes[$('personne').selectedIndex] || { aliments: [], poids: [] };
+    const calcule = choisi().objectifCalcule, appli = choisi().objectifAppli;
+    $('objectif').value = choisi().objectifCoach || '';
+    $('calcule').textContent = calcule ? nombre(calcule) + ' kcal' : 'pas encore reçu';
+    // Seulement si la personne a réglé elle-même un autre chiffre que le calcul
+    $('infoObjectif').textContent = calcule && appli && appli !== calcule ? 'Réglé par la personne dans son appli : ' + nombre(appli) + ' kcal.' : '';
+    const p = choisi();
     // Colonnes de la feuille : identifiant, jour, repas, nom, grammes, kcal pour 100 g, calories, protéines, glucides, lipides
     aliments = p.aliments.map(function (l) {
       // Case vide = détail inconnu, à ne pas confondre avec 0
@@ -378,7 +487,7 @@
     const recent = moyenne(0, 6), avant = moyenne(7, 13);
     const perte = recent !== null && avant !== null ? Math.round((avant - recent) * 10) / 10 : 0;
     const tropVite = perte > PERTE_MAX;
-    if (tropVite) ajouter('🔴', 'Perte rapide : ' + nombre(perte) + ' kg en une semaine', 'En parler avec lui, et avec un professionnel si ça continue.');
+    if (tropVite) ajouter('🔴', 'Perte rapide : ' + nombre(perte) + ' kg en une semaine', 'En parler ensemble, et avec un professionnel si ça continue.');
 
     let dAffilee = 0;
     for (let i = finis.length - 1; i >= 0 && !(finis[i] in total); i--) dAffilee++;
@@ -387,7 +496,7 @@
       else {
         const ecart = objectif() ? Math.round(total[j] - objectif()) : 0;
         const titre = nomJour(j) + ' : ' + nombre(total[j]) + ' kcal';
-        if (bas.indexOf(j) >= 0) ajouter('⚠️', titre, 'Très bas. A-t-il oublié de noter un repas ?');
+        if (bas.indexOf(j) >= 0) ajouter('⚠️', titre, 'Très bas. Un repas oublié ?');
         else if (ecart < -ECART) ajouter('⚠️', titre, nombre(-ecart) + ' kcal sous l\'objectif. Repas oublié ?');
         else if (ecart > ECART) ajouter('⚠️', titre, nombre(ecart) + ' kcal au-dessus de l\'objectif.');
       }
@@ -396,7 +505,7 @@
 
     const rouge = tropVite || bas.length >= 2 || dAffilee >= 3;
     const orange = alertes.length > 0;
-    const couleur = rouge ? ['🔴', 'À voir avec lui', '#d03b3b'] :
+    const couleur = rouge ? ['🔴', 'À voir ensemble', '#d03b3b'] :
       orange ? ['🟠', 'À surveiller', '#fab219'] :
       finis.length ? ['🟢', 'Tout va bien', '#0ca30c'] :
       ['⚪', 'Pas encore assez d\'informations', 'var(--trait)'];
@@ -430,13 +539,13 @@
       const nom = date(j).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
       trace(svg, 'text', { x: x + 14, y: 208, 'text-anchor': 'middle' }, nom);
       if (!v) { trace(svg, 'text', { x: x + 14, y: bas - 8, 'text-anchor': 'middle' }, '–'); return; }
-      const y = bas - Math.max(4, v / haut * 165);
+      const y = bas - Math.max(4, v / haut * 148);
       const barre = trace(svg, 'path', { d: 'M' + x + ' ' + bas + 'V' + (y + 4) + 'q0-4 4-4h20q4 0 4 4V' + bas + 'z', fill: 'var(--serie)', opacity: j === aujourdhui ? .45 : 1 });
       trace(barre, 'title', {}, nom + ' ' + court(j) + ' : ' + nombre(v) + ' kcal' + (j === aujourdhui ? ' (en cours)' : ''));
       trace(svg, 'text', { x: x + 14, y: y - 6, 'text-anchor': 'middle', 'class': 'fort' }, nombre(v));
     });
     if (but) {
-      const y = bas - but / haut * 165;
+      const y = bas - but / haut * 148;
       trace(svg, 'line', { x1: 0, x2: 480, y1: y, y2: y, stroke: 'var(--doux)', 'stroke-dasharray': '4 4' });
       trace(svg, 'text', { x: 478, y: 12, 'text-anchor': 'end' }, '- - - objectif : ' + nombre(but));
     }
@@ -483,14 +592,83 @@
     reglage = { adresse: adresse, code: code };
     charger();
   };
-  $('actualiser').onclick = charger;
+  $('actualiser').onclick = function () { charger(); };
   $('formObjectif').onsubmit = function (e) {
     e.preventDefault();
     const saisi = $('objectif').value.trim(), n = Number(saisi.replace(/\s/g, ''));
     if (saisi && !(n >= 1200 && n <= 6000)) { $('infoObjectif').textContent = 'Écris un nombre entre 1 200 et 6 000, ou laisse vide.'; return; }
-    charger({ prenom: choisi().prenom || '', kcal: saisi ? n : null });
+    charger({ fixer: { prenom: choisi().prenom || '', kcal: saisi ? n : null } });
   };
-  $('personne').onchange = function () { jourVu = null; afficher(); };
+
+  // --- Ajouter une personne, envoyer son lien, couper son accès ---
+  function dire(id, texte) { $(id).textContent = texte; $(id).hidden = !texte; }
+
+  // Le même lien que la page invitation.html, lu par l'appli
+  function montrerInvitation(invitation) {
+    const paquet = btoa(JSON.stringify({ a: reglage.adresse, c: invitation.code })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const texte = 'Salut ! Voici ton appli de suivi.\n\n' +
+      '1. Ouvre ce lien avec Chrome :\n' + new URL('./', location.href).href + '#invitation=' + paquet + '\n\n' +
+      '2. Lis le message, puis touche « J\'accepte ».\n' +
+      '3. Menu ⋮ > Ajouter à l\'écran d\'accueil > Installer.\n\n' +
+      'Ce lien est personnel, ne le transfère pas.';
+    $('titreLien').textContent = 'Le lien de ' + nomDe(invitation) + ' est prêt';
+    $('invitation').textContent = texte;
+    $('whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(texte);
+    $('copie').textContent = '';
+    $('fenLien').showModal();
+    $('titreLien').focus();
+  }
+
+  $('ajouter').onclick = function () {
+    $('formAjout').reset();
+    dire('erreurAjout', '');
+    $('fenAjout').showModal();
+  };
+  $('formAjout').onsubmit = async function (e) {
+    e.preventDefault();
+    if ($('creer').disabled) return;
+    const prenom = $('prenom').value.trim(), saisi = $('butAjout').value.trim(), n = Number(saisi.replace(/\s/g, ''));
+    const deja = 'Ce prénom est déjà pris. Ajoute une initiale, par exemple « ' + prenom + ' B ».';
+    if (!prenom) { dire('erreurAjout', 'Écris son prénom.'); $('prenom').focus(); return; }
+    if (personnes.some(function (p) { return nomDe(p).toLowerCase() === prenom.toLowerCase(); })) { dire('erreurAjout', deja); $('prenom').focus(); return; }
+    if (saisi && !(n >= 1200 && n <= 6000)) { dire('erreurAjout', 'Objectif : un nombre entre 1 200 et 6 000, ou laisse vide.'); $('butAjout').focus(); return; }
+    dire('erreurAjout', '');
+    $('creer').disabled = true;
+    $('creer').textContent = 'Création…';
+    const recu = await charger({ ajouter: { prenom: prenom, kcal: saisi ? n : null } });
+    $('creer').disabled = false;
+    $('creer').textContent = 'Créer son lien';
+    if (recu && recu.invitation) { $('fenAjout').close(); montrerInvitation(recu.invitation); return; }
+    if (!recu && $('tableau').hidden) { $('fenAjout').close(); return; }
+    dire('erreurAjout', !recu ? 'La feuille n\'a pas répondu. Ferme, touche « Actualiser », et regarde si la personne est déjà là avant de réessayer.' :
+      recu.refus === 'existe' ? deja : 'Ce prénom ne convient pas. Utilise seulement des lettres.');
+  };
+  $('inviter').onclick = async function () {
+    $('inviter').disabled = true;
+    const recu = await charger({ inviter: { prenom: vue } });
+    $('inviter').disabled = false;
+    if (recu && recu.invitation) montrerInvitation(recu.invitation);
+    else if (recu) $('message').textContent = 'Le lien n\'a pas pu être créé.';
+  };
+  $('copier').onclick = function () {
+    navigator.clipboard.writeText($('invitation').textContent).then(
+      function () { $('copie').textContent = 'Message copié. Colle-le dans ta conversation avec cette personne.'; },
+      function () { $('copie').textContent = 'La copie n\'a pas marché. Sélectionne le message à la main.'; });
+  };
+  $('couper').onclick = function () {
+    $('titreCouper').textContent = 'Couper l\'accès de ' + nomDe(choisi()) + ' ?';
+    dire('erreurCouper', '');
+    $('fenCouper').showModal();
+  };
+  $('confirmer').onclick = async function () {
+    $('confirmer').disabled = true;
+    const recu = await charger({ couper: { prenom: vue } });
+    $('confirmer').disabled = false;
+    if (recu && recu.coupe || $('tableau').hidden) $('fenCouper').close();
+    else dire('erreurCouper', 'L\'accès n\'a pas été coupé. Réessaie.');
+  };
+  document.querySelectorAll('[data-fermer]').forEach(function (b) { b.onclick = function () { b.closest('dialog').close(); }; });
+
   $('oublier').onclick = function () {
     localStorage.removeItem(CLE);
     reglage = null;
@@ -500,7 +678,8 @@
   };
   // En revenant sur l'onglet, on relit la feuille
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && reglage && !$('tableau').hidden) charger();
+    // Pas pendant une fenêtre ouverte, par exemple au retour de WhatsApp
+    if (!document.hidden && reglage && !$('tableau').hidden && !document.querySelector('dialog[open]')) charger();
   });
 
   // Le raccourci peut préremplir l'adresse (jamais le code)
